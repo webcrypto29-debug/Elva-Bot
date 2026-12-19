@@ -68,7 +68,7 @@
       cursor: pointer;
     }
     button.primary:hover:not(:disabled) { background: var(--accent-hover); }
-    button.success {
+    button.success, a.success {
       background: var(--ok);
       color: #052e16;
       cursor: pointer;
@@ -100,6 +100,7 @@
 
     <button id="adBtn" class="primary" type="button">1. Watch Ad to Unlock</button>
     <button id="claimBtn" class="success" type="button" disabled>2. Get File</button>
+    <a id="openChatBtn" class="btn success hidden" href="https://t.me/Elva728_bot">Open Telegram Chat</a>
     <a id="botFallbackBtn" class="btn secondary hidden" href="#">Open Bot to Link Telegram Chat</a>
 
     <div id="status" class="status"></div>
@@ -109,6 +110,7 @@
     const ZONE_ID = "12525707";
     const DEFAULT_API = "https://elva-bot2.jsbdndnnd15.workers.dev";
     const BOT_USERNAME = "Elva728_bot";
+    const BOT_CHAT_URL = `https://t.me/${BOT_USERNAME}`;
 
     const params = new URLSearchParams(window.location.search);
     const itemId = (params.get("id") || params.get("sig") || "").trim();
@@ -142,6 +144,7 @@
     const badgeEl = document.getElementById("fileCountBadge");
     const adBtn = document.getElementById("adBtn");
     const claimBtn = document.getElementById("claimBtn");
+    const openChatBtn = document.getElementById("openChatBtn");
     const botFallbackBtn = document.getElementById("botFallbackBtn");
     const statusEl = document.getElementById("status");
 
@@ -185,7 +188,7 @@
       setStatus("err", "Invalid or missing link ID.");
     } else if (!tgUserId) {
       adBtn.disabled = true;
-      botFallbackBtn.href = `https://t.me/${BOT_USERNAME}?start=dl_${encodeURIComponent(itemId)}`;
+      botFallbackBtn.href = `${BOT_CHAT_URL}?start=dl_${encodeURIComponent(itemId)}`;
       botFallbackBtn.classList.remove("hidden");
       setStatus("err", "Telegram chat ID missing. Tap the button above to open the bot once.");
     }
@@ -296,10 +299,19 @@
         });
 
         if (delResp.ok && delData.ok) {
-          setStatus("ok", `Success! ${delData.delivered} file(s) sent to Telegram (${delData.views ?? ""} total views).`);
-          if (tg && typeof tg.close === "function") {
-            setTimeout(() => tg.close(), 1500);
-          }
+          setStatus("ok", `Success! ${delData.delivered} file(s) sent. Redirecting to Telegram...`);
+          openChatBtn.href = BOT_CHAT_URL;
+          openChatBtn.classList.remove("hidden");
+          adBtn.classList.add("hidden");
+          claimBtn.classList.add("hidden");
+
+          setTimeout(() => {
+            if (tg && typeof tg.openTelegramLink === "function" && tg.initData) {
+              tg.close();
+            } else {
+              window.location.href = BOT_CHAT_URL;
+            }
+          }, 1200);
           return;
         }
 
