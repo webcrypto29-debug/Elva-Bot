@@ -134,9 +134,9 @@ async function handleUpdate(update, env, workerOrigin) {
           };
         }
 
-        await env.STATS_KV.delete(`unlocked:${id}`);
         const result = await deliverToChat(env, id, chatId);
         if (result.ok) {
+          await env.STATS_KV.delete(`unlocked:${id}`);
           return {
             unlockedDelivery: await tgCall(env, "sendMessage", {
               chat_id: chatId,
@@ -315,9 +315,9 @@ async function handleWebAppData(rawData, chatId, env) {
     return { notUnlocked: await tgCall(env, "sendMessage", { chat_id: chatId, text: "Complete the ad first." }) };
   }
 
-  await env.STATS_KV.delete(`unlocked:${id}`);
   const result = await deliverToChat(env, id, chatId);
   if (result.ok) {
+    await env.STATS_KV.delete(`unlocked:${id}`);
     return {
       webAppDelivered: await tgCall(env, "sendMessage", {
         chat_id: chatId,
@@ -369,10 +369,20 @@ async function storeMessageInDbChannel(env, fromChatId, messageId) {
     from_chat_id: fromChatId,
     message_id: messageId
   });
-  if (!res.ok || !res.result?.message_id) {
-    return { ok: false, error: res.description || "copyMessage failed" };
+  if (res.ok && res.result?.message_id) {
+    return { ok: true, dbMessageId: res.result.message_id };
   }
-  return { ok: true, dbMessageId: res.result.message_id };
+
+  const fwd = await tgCall(env, "forwardMessage", {
+    chat_id: dbChannelId,
+    from_chat_id: fromChatId,
+    message_id: messageId
+  });
+  if (fwd.ok && fwd.result?.message_id) {
+    return { ok: true, dbMessageId: fwd.result.message_id };
+  }
+
+  return { ok: false, error: fwd.description || res.description || "DB channel save failed" };
 }
 
 async function finalizeAdminLink(env, userId, chatId, workerOrigin, session) {
@@ -465,12 +475,12 @@ async function handleDeliver(request, env) {
     return jsonResponse({ ok: false, error: "Complete the ad step first" }, 403);
   }
 
-  await env.STATS_KV.delete(`unlocked:${id}`);
   const result = await deliverToChat(env, id, userChatId);
   if (!result.ok) {
     return jsonResponse({ ok: false, error: result.error, details: result.details }, result.status || 400);
   }
 
+  await env.STATS_KV.delete(`unlocked:${id}`);
   return jsonResponse({
     ok: true,
     name: result.title,
@@ -487,7 +497,7 @@ async function deliverToChat(env, id, userChatId) {
   if (await env.STATS_KV.get(rateKey)) {
     return { ok: false, status: 429, error: "Too many requests. Wait a few seconds." };
   }
-  await env.STATS_KV.put(rateKey, "1", { expirationTtl: 10 });
+  await env.STATS_KV.put(rateKey, "1", { expirationTtl: 5 });
 
   const rawPayload = await env.STATS_KV.get(`tok:${id}`);
   if (!rawPayload) return { ok: false, status: 404, error: "Invalid or expired link" };
@@ -497,28 +507,51 @@ async function deliverToChat(env, id, userChatId) {
   const title = payload.name || "Protected File";
   const dbChannelId = Number(env.DB_CHANNEL_ID || FALLBACK_DB_CHANNEL_ID);
 
+  if (!ids.length) {
+    return { ok: false, status: 400, error: "No file IDs stored for this link" };
+  }
+
   let delivered = 0;
   const errors = [];
 
   for (const messageId of ids) {
-    const res = await tgCall(env, "copyMessage", {
+    let res = await tgCall(env, "copyMessage", {
       chat_id: userChatId,
       from_chat_id: dbChannelId,
       message_id: messageId
     });
-    if (res.ok) {
-      delivered++;
-    } else {
-      errors.push({ messageId, detail: res.description || "copyMessage failed" });
+
+    if (!res.ok) {
+      const fwd = await tgCall(env, "forwardMessage", {
+        chat_id: userChatId,
+        from_chat_id: dbChannelId,
+        message_id: messageId
+      });
+      if (fwd.ok) {
+        delivered++;
+        await sleep(60);
+        continue;
+      }
+      errors.push({
+        messageId,
+        copyError: res.description || "copyMessage failed",
+        forwardError: fwd.description || "forwardMessage failed"
+      });
       if (res.parameters?.retry_after) {
         await sleep(Math.min(res.parameters.retry_after * 1000, 3000));
       }
+    } else {
+      delivered++;
     }
     await sleep(60);
   }
 
   if (delivered === 0) {
-    return { ok: false, status: 502, error: "Telegram copyMessage failed", details: errors };
+    const firstErr = errors[0];
+    const msg = firstErr
+      ? `copy: ${firstErr.copyError} | forward: ${firstErr.forwardError}`
+      : "Telegram delivery failed";
+    return { ok: false, status: 502, error: msg, details: errors };
   }
 
   await incrementStat(env, "deliveries");
