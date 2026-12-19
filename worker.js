@@ -2,6 +2,7 @@ const FALLBACK_BOT_TOKEN = "9208515883:AAG-M7PZtoLbh9D8J_lhRB2szQGPcCh1DaU";
 const FALLBACK_ADMIN_ID = 2065836523;
 const FALLBACK_DB_CHANNEL_ID = -1005943539048;
 const FALLBACK_BOT_USERNAME = "Elva728_bot";
+const FALLBACK_GATE_URL = "https://webcrypto29-debug.github.io/Elva-Bot/";
 
 const CORS_HEADERS = {
   "Access-Control-Allow-Origin": "*",
@@ -38,6 +39,10 @@ export default {
       return handleMeta(url, env);
     }
 
+    if (url.pathname === "/unlock" && request.method === "POST") {
+      return handleUnlock(request, env);
+    }
+
     if (url.pathname === "/deliver" && request.method === "POST") {
       return handleDeliver(request, env);
     }
@@ -68,28 +73,97 @@ async function handleUpdate(update, env, workerOrigin) {
   const userId = msg.from?.id;
   const text = (msg.text || "").trim();
   const adminId = Number(env.ADMIN_ID || FALLBACK_ADMIN_ID);
+  const gateBase = env.GATE_URL || FALLBACK_GATE_URL;
 
-  // Normal User Flow (Strictly Start Only)
+  // Normal User Flow (Strictly Start / Gate Redirect / Unlocked Delivery)
   if (userId !== adminId) {
     if (text.startsWith("/start")) {
       const parts = text.split(/\s+/);
       const payloadParam = (parts[1] || "").trim();
-      
+
+      // Step A: Direct Bot Link -> Always send to Ad Gate first (no bypass)
       if (payloadParam.startsWith("dl_")) {
         const sig = payloadParam.slice(3);
-        const result = await deliverToChat(env, sig, chatId);
-        if (result.ok) {
+        if (!/^[a-f0-9]{32}$/.test(sig)) {
           return {
-            deepLinkDelivery: await tgCall(env, "sendMessage", {
+            invalidLink: await tgCall(env, "sendMessage", {
               chat_id: chatId,
-              text: `✅ ${result.title} (${result.delivered} file) has been delivered to your chat.`
+              text: "Invalid or expired link."
             })
           };
         }
+
+        const raw = env.STATS_KV ? await env.STATS_KV.get(`tok:${sig}`) : null;
+        if (!raw) {
+          return {
+            expiredLink: await tgCall(env, "sendMessage", {
+              chat_id: chatId,
+              text: "This link has expired or was already claimed."
+            })
+          };
+        }
+
+        const parsed = JSON.parse(raw);
+        const gateLink = buildGateLink(gateBase, workerOrigin, sig, parsed.name || "Protected File");
+
         return {
-          deepLinkError: await tgCall(env, "sendMessage", {
+          gatePrompt: await tgCall(env, "sendMessage", {
             chat_id: chatId,
-            text: `❌ ${result.error}`
+            text:
+              `File: ${parsed.name || "Protected File"}\n\n` +
+              `Watch the ad on the gate page first, then tap "Get File in Telegram" to receive it here.`,
+            reply_markup: {
+              inline_keyboard: [
+                [{ text: "Unlock File (Watch Ad)", url: gateLink }]
+              ]
+            }
+          })
+        };
+      }
+
+      // Step B: Redirect from index.html after ad completion
+      if (payloadParam.startsWith("unlock_")) {
+        const sig = payloadParam.slice(7);
+        if (!/^[a-f0-9]{32}$/.test(sig)) {
+          return {
+            invalidUnlock: await tgCall(env, "sendMessage", {
+              chat_id: chatId,
+              text: "Invalid unlock token."
+            })
+          };
+        }
+
+        const unlockedFlag = env.STATS_KV ? await env.STATS_KV.get(`unlocked:${sig}`) : null;
+        if (!unlockedFlag) {
+          const gateLink = buildGateLink(gateBase, workerOrigin, sig, "Protected File");
+          return {
+            notUnlocked: await tgCall(env, "sendMessage", {
+              chat_id: chatId,
+              text: "Please complete the ad step first before claiming the file.",
+              reply_markup: {
+                inline_keyboard: [
+                  [{ text: "Open Ad Gate", url: gateLink }]
+                ]
+              }
+            })
+          };
+        }
+
+        await env.STATS_KV.delete(`unlocked:${sig}`);
+        const result = await deliverToChat(env, sig, chatId);
+        if (result.ok) {
+          return {
+            unlockedDelivery: await tgCall(env, "sendMessage", {
+              chat_id: chatId,
+              text: `Delivered: ${result.title} (${result.delivered} file${result.delivered > 1 ? "s" : ""}).`
+            })
+          };
+        }
+
+        return {
+          unlockedError: await tgCall(env, "sendMessage", {
+            chat_id: chatId,
+            text: `Delivery failed: ${result.error}`
           })
         };
       }
@@ -97,9 +171,7 @@ async function handleUpdate(update, env, workerOrigin) {
       return {
         nonAdminStart: await tgCall(env, "sendMessage", {
           chat_id: chatId,
-          text:
-            `Welcome to Elva File Bot!\n\n` +
-            `Please use the official gate link to unlock and receive your files.`
+          text: "Welcome to Elva File Bot. Open your official gate link to unlock and receive files."
         })
       };
     }
@@ -112,20 +184,19 @@ async function handleUpdate(update, env, workerOrigin) {
       startReply: await tgCall(env, "sendMessage", {
         chat_id: chatId,
         text:
-          "🤖 Elva File Gate Bot (Admin)\n\n" +
-          "Choose an option below to create an Ad-Gate link:\n" +
-          "1. Set a name\n" +
-          "2. Send/forward the file(s)\n" +
-          "3. System generates the links automatically.",
+          "Elva File Gate Bot (Admin)\n\n" +
+          "1. Tap Generate Link (or /genlink)\n" +
+          "2. Enter a link name\n" +
+          "3. Send/forward the file, video, or message",
         reply_markup: {
           inline_keyboard: [
             [
-              { text: "🔗 Generate Link", callback_data: "cmd_genlink" },
-              { text: "📦 Batch Mode", callback_data: "cmd_batch" }
+              { text: "Generate Link", callback_data: "cmd_genlink" },
+              { text: "Batch Mode", callback_data: "cmd_batch" }
             ],
             [
-              { text: "📊 Stats", callback_data: "cmd_stats" },
-              { text: "❌ Cancel", callback_data: "cmd_cancel" }
+              { text: "Stats", callback_data: "cmd_stats" },
+              { text: "Cancel", callback_data: "cmd_cancel" }
             ]
           ]
         }
@@ -149,7 +220,7 @@ async function handleUpdate(update, env, workerOrigin) {
       statsReply: await tgCall(env, "sendMessage", {
         chat_id: chatId,
         text:
-          `📊 System Stats\n` +
+          `System Stats\n` +
           `• Links Created: ${stats.linksCreated}\n` +
           `• Deliveries: ${stats.deliveries}\n` +
           `• Unique Users: ${stats.uniqueUsers}`
@@ -168,16 +239,13 @@ async function handleUpdate(update, env, workerOrigin) {
         step: "waiting_files",
         mode: "single",
         name: cleanName,
-        gateUrl: maybeGate || env.GATE_URL || "",
+        gateUrl: maybeGate || gateBase,
         ids: []
       });
       return {
         promptFiles: await tgCall(env, "sendMessage", {
           chat_id: chatId,
-          text:
-            `✅ Name Saved: *${cleanName}*\n` +
-            `Now send or forward the file, video, document, or message here.`,
-          parse_mode: "Markdown"
+          text: `Name saved: ${cleanName}\nNow send or forward the file, video, document, or message.`
         })
       };
     }
@@ -185,15 +253,13 @@ async function handleUpdate(update, env, workerOrigin) {
     await setAdminSession(env, userId, {
       step: "waiting_name",
       mode: "single",
-      gateUrl: env.GATE_URL || "",
+      gateUrl: gateBase,
       ids: []
     });
     return {
       promptName: await tgCall(env, "sendMessage", {
         chat_id: chatId,
-        text:
-          "📝 Enter a name for this link (e.g., Notes PDF or Episode 01):\n" +
-          "Send /cancel to abort."
+        text: "Enter a name for this link (e.g., Notes PDF or Episode 01). Send /cancel to abort."
       })
     };
   }
@@ -204,31 +270,26 @@ async function handleUpdate(update, env, workerOrigin) {
       step: "waiting_files",
       mode: "batch",
       name: customName,
-      gateUrl: env.GATE_URL || "",
+      gateUrl: gateBase,
       ids: []
     });
     return {
       batchStart: await tgCall(env, "sendMessage", {
         chat_id: chatId,
-        text:
-          `📦 Batch Mode: ${customName}\n` +
-          `Send all files one by one, and finally send /done.`
+        text: `Batch Mode: ${customName}\nSend all files one by one, then send /done.`
       })
     };
   }
 
-  // Session handler for admin
   const session = await getAdminSession(env, userId);
-  if (!session) {
-    return { skipped: "no_session" };
-  }
+  if (!session) return { skipped: "no_session" };
 
   if (session.step === "waiting_name") {
     if (!text || text.startsWith("/")) {
       return {
         invalidName: await tgCall(env, "sendMessage", {
           chat_id: chatId,
-          text: "Please provide a valid name or send /cancel."
+          text: "Please enter a valid name or send /cancel."
         })
       };
     }
@@ -240,9 +301,7 @@ async function handleUpdate(update, env, workerOrigin) {
     return {
       nameSaved: await tgCall(env, "sendMessage", {
         chat_id: chatId,
-        text:
-          `✅ Name: ${session.name}\n` +
-          `Now send or forward the file, video, photo, document, or message here.`
+        text: `Name saved: ${session.name}\nNow send or forward the file, video, photo, document, or message.`
       })
     };
   }
@@ -253,7 +312,7 @@ async function handleUpdate(update, env, workerOrigin) {
         return {
           emptyBatch: await tgCall(env, "sendMessage", {
             chat_id: chatId,
-            text: "No files added yet. Please send at least 1 file first or send /cancel."
+            text: "No files added yet. Send at least 1 file or /cancel."
           })
         };
       }
@@ -265,7 +324,7 @@ async function handleUpdate(update, env, workerOrigin) {
       return {
         storeError: await tgCall(env, "sendMessage", {
           chat_id: chatId,
-          text: `❌ Could not save to DB channel: ${stored.error}`
+          text: `DB channel save failed: ${stored.error}`
         })
       };
     }
@@ -280,7 +339,7 @@ async function handleUpdate(update, env, workerOrigin) {
     return {
       queued: await tgCall(env, "sendMessage", {
         chat_id: chatId,
-        text: `➕ Added (${session.ids.length} files). Send more files or type /done.`
+        text: `Added (${session.ids.length} files). Send more or type /done.`
       })
     };
   }
@@ -295,20 +354,19 @@ async function handleCallback(cb, env) {
   const adminId = Number(env.ADMIN_ID || FALLBACK_ADMIN_ID);
 
   await tgCall(env, "answerCallbackQuery", { callback_query_id: cb.id });
-
   if (!chatId || userId !== adminId) return { skipped: "callback_non_admin" };
 
   if (data === "cmd_genlink") {
     await setAdminSession(env, userId, {
       step: "waiting_name",
       mode: "single",
-      gateUrl: env.GATE_URL || "",
+      gateUrl: env.GATE_URL || FALLBACK_GATE_URL,
       ids: []
     });
     return {
       cbGenlink: await tgCall(env, "sendMessage", {
         chat_id: chatId,
-        text: "📝 Enter the name for this link (e.g., Notes PDF):"
+        text: "Enter the name for this link (e.g., Notes PDF):"
       })
     };
   }
@@ -318,13 +376,13 @@ async function handleCallback(cb, env) {
       step: "waiting_files",
       mode: "batch",
       name: "Batch Files",
-      gateUrl: env.GATE_URL || "",
+      gateUrl: env.GATE_URL || FALLBACK_GATE_URL,
       ids: []
     });
     return {
       cbBatch: await tgCall(env, "sendMessage", {
         chat_id: chatId,
-        text: "📦 Send all the files and finally type /done."
+        text: "Send all files and type /done when finished."
       })
     };
   }
@@ -335,7 +393,7 @@ async function handleCallback(cb, env) {
       cbStats: await tgCall(env, "sendMessage", {
         chat_id: chatId,
         text:
-          `📊 System Stats\n` +
+          `System Stats\n` +
           `• Links Created: ${stats.linksCreated}\n` +
           `• Deliveries: ${stats.deliveries}\n` +
           `• Unique Users: ${stats.uniqueUsers}`
@@ -364,7 +422,7 @@ async function storeMessageInDbChannel(env, fromChatId, messageId) {
     message_id: messageId
   });
   if (!res.ok || !res.result?.message_id) {
-    return { ok: false, error: res.description || "copyMessage to DB channel failed" };
+    return { ok: false, error: res.description || "copyMessage failed" };
   }
   return { ok: true, dbMessageId: res.result.message_id };
 }
@@ -379,7 +437,7 @@ async function finalizeAdminLink(env, userId, chatId, workerOrigin, session) {
   await clearAdminSession(env, userId);
   await incrementStat(env, "linksCreated");
 
-  const gateUrl = session.gateUrl || env.GATE_URL || workerOrigin;
+  const gateUrl = session.gateUrl || env.GATE_URL || FALLBACK_GATE_URL;
   const gateLink = buildGateLink(gateUrl, workerOrigin, sig, payload.name);
   const botUsername = String(env.BOT_USERNAME || FALLBACK_BOT_USERNAME).replace(/^@/, "");
   const tgDeepLink = `https://t.me/${botUsername}?start=dl_${sig}`;
@@ -388,11 +446,11 @@ async function finalizeAdminLink(env, userId, chatId, workerOrigin, session) {
     linkReady: await tgCall(env, "sendMessage", {
       chat_id: chatId,
       text:
-        `✅ Link Ready\n\n` +
+        `Link Ready\n\n` +
         `• Name: ${payload.name}\n` +
         `• Files: ${payload.ids.length}\n\n` +
-        `🌐 Ad Gate Link:\n${gateLink}\n\n` +
-        `⚡ Direct Bot Link:\n${tgDeepLink}`
+        `Ad Gate Link:\n${gateLink}\n\n` +
+        `Direct Bot Link:\n${tgDeepLink}`
     })
   };
 }
@@ -418,6 +476,35 @@ async function handleMeta(url, env) {
   });
 }
 
+async function handleUnlock(request, env) {
+  let body;
+  try {
+    body = await request.json();
+  } catch {
+    return jsonResponse({ ok: false, error: "Invalid request body" }, 400);
+  }
+
+  const sig = String(body.sig || "").trim();
+  if (!/^[a-f0-9]{32}$/.test(sig)) {
+    return jsonResponse({ ok: false, error: "Invalid sig" }, 400);
+  }
+  if (!env.STATS_KV) {
+    return jsonResponse({ ok: false, error: "STATS_KV binding missing" }, 500);
+  }
+
+  const raw = await env.STATS_KV.get(`tok:${sig}`);
+  if (!raw) {
+    return jsonResponse({ ok: false, error: "Link expired or already claimed" }, 404);
+  }
+
+  await env.STATS_KV.put(`unlocked:${sig}`, "1", { expirationTtl: 900 });
+  const botUsername = String(env.BOT_USERNAME || FALLBACK_BOT_USERNAME).replace(/^@/, "");
+  return jsonResponse({
+    ok: true,
+    botUrl: `https://t.me/${botUsername}?start=unlock_${sig}`
+  });
+}
+
 async function handleDeliver(request, env) {
   let body;
   try {
@@ -433,6 +520,12 @@ async function handleDeliver(request, env) {
     return jsonResponse({ ok: false, error: "Invalid sig or chat_id" }, 400);
   }
 
+  const unlockedFlag = env.STATS_KV ? await env.STATS_KV.get(`unlocked:${sig}`) : null;
+  if (!unlockedFlag) {
+    return jsonResponse({ ok: false, error: "Complete the ad step first" }, 403);
+  }
+
+  await env.STATS_KV.delete(`unlocked:${sig}`);
   const result = await deliverToChat(env, sig, userChatId);
   if (!result.ok) {
     return jsonResponse({ ok: false, error: result.error, details: result.details }, result.status || 400);
