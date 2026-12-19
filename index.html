@@ -101,9 +101,8 @@
   <script>
     const ZONE_ID = "12525707";
     const FALLBACK_BOT = "Elva728_bot";
-    // Apna Worker URL yahan daalo (URL mein ?api= na ho to bhi kaam karega)
+    // Apna Worker URL yahan daalo
     const DEFAULT_API = "https://YOUR-WORKER.workers.dev";
-    const ALLOWED_API_HOSTS = new Set([]);
 
     const params = new URLSearchParams(window.location.search);
     const itemId = (params.get("id") || params.get("sig") || "").trim();
@@ -115,7 +114,6 @@
       tg.ready();
       tg.expand();
     }
-    const initData = tg?.initData || "";
     const tgUserId = tg?.initDataUnsafe?.user?.id ? Number(tg.initDataUnsafe.user.id) : 0;
 
     const titleEl = document.getElementById("fileTitle");
@@ -141,7 +139,6 @@
       try {
         const parsed = new URL(raw);
         if (parsed.protocol !== "https:" && parsed.protocol !== "http:") return "";
-        if (ALLOWED_API_HOSTS.size > 0 && !ALLOWED_API_HOSTS.has(parsed.host)) return "";
         return parsed.origin + parsed.pathname.replace(/\/+$/, "");
       } catch {
         return "";
@@ -220,9 +217,7 @@
         titleEl.textContent = data.name || fallbackName;
         badgeEl.textContent = data.count > 1 ? `${data.count} Files Bundle` : "1 File Ready";
         if (data.botUsername) botUsername = String(data.botUsername).replace(/^@/, "");
-      } catch {
-        // Keep fallback metadata
-      }
+      } catch {}
     })();
 
     ensureAdSdk().catch(() => {});
@@ -267,7 +262,7 @@
         const { resp: unlockResp, data: unlockData } = await fetchJson(`${apiBase}/unlock`, {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ id: itemId, sig: itemId, initData })
+          body: JSON.stringify({ id: itemId })
         });
         if (!unlockResp.ok || !unlockData.ok) {
           claimBtn.disabled = false;
@@ -279,15 +274,10 @@
           const { resp: delResp, data: delData } = await fetchJson(`${apiBase}/deliver`, {
             method: "POST",
             headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ id: itemId, sig: itemId, chat_id: tgUserId, initData })
+            body: JSON.stringify({ id: itemId, chat_id: tgUserId })
           });
           if (delResp.ok && delData.ok) {
             setStatus("ok", `Success! ${delData.delivered} file(s) sent. Returning to Telegram...`);
-            if (tg && typeof tg.sendData === "function") {
-              try {
-                tg.sendData(JSON.stringify({ action: "claim_file", id: itemId, sig: itemId }));
-              } catch {}
-            }
             if (tg && typeof tg.close === "function") {
               setTimeout(() => tg.close(), 900);
             }
