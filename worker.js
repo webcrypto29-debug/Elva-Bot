@@ -75,13 +75,12 @@ async function handleUpdate(update, env, workerOrigin) {
   const adminId = Number(env.ADMIN_ID || FALLBACK_ADMIN_ID);
   const gateBase = env.GATE_URL || FALLBACK_GATE_URL;
 
-  // Normal User Flow (Strictly Start / Gate Redirect / Unlocked Delivery)
+  // Normal User Flow (Strictly Start -> Telegram WebApp Gate -> Unlocked Delivery)
   if (userId !== adminId) {
     if (text.startsWith("/start")) {
       const parts = text.split(/\s+/);
       const payloadParam = (parts[1] || "").trim();
 
-      // Step A: Direct Bot Link -> Always send to Ad Gate first (no bypass)
       if (payloadParam.startsWith("dl_")) {
         const sig = payloadParam.slice(3);
         if (!/^[a-f0-9]{32}$/.test(sig)) {
@@ -104,24 +103,22 @@ async function handleUpdate(update, env, workerOrigin) {
         }
 
         const parsed = JSON.parse(raw);
-        const gateLink = buildGateLink(gateBase, workerOrigin, sig, parsed.name || "Protected File");
+        const title = parsed.name || "Protected File";
+        const gateLink = buildGateLink(gateBase, workerOrigin, sig, title);
 
         return {
           gatePrompt: await tgCall(env, "sendMessage", {
             chat_id: chatId,
-            text:
-              `File: ${parsed.name || "Protected File"}\n\n` +
-              `Watch the ad on the gate page first, then tap "Get File in Telegram" to receive it here.`,
+            text: `File: ${title}\n\nTap below to watch the ad and unlock your file inside Telegram.`,
             reply_markup: {
               inline_keyboard: [
-                [{ text: "Unlock File (Watch Ad)", url: gateLink }]
+                [{ text: "Open & Unlock File", web_app: { url: gateLink } }]
               ]
             }
           })
         };
       }
 
-      // Step B: Redirect from index.html after ad completion
       if (payloadParam.startsWith("unlock_")) {
         const sig = payloadParam.slice(7);
         if (!/^[a-f0-9]{32}$/.test(sig)) {
@@ -139,10 +136,10 @@ async function handleUpdate(update, env, workerOrigin) {
           return {
             notUnlocked: await tgCall(env, "sendMessage", {
               chat_id: chatId,
-              text: "Please complete the ad step first before claiming the file.",
+              text: "Complete the ad step first to unlock your file.",
               reply_markup: {
                 inline_keyboard: [
-                  [{ text: "Open Ad Gate", url: gateLink }]
+                  [{ text: "Open & Unlock File", web_app: { url: gateLink } }]
                 ]
               }
             })
@@ -171,7 +168,7 @@ async function handleUpdate(update, env, workerOrigin) {
       return {
         nonAdminStart: await tgCall(env, "sendMessage", {
           chat_id: chatId,
-          text: "Welcome to Elva File Bot. Open your official gate link to unlock and receive files."
+          text: "Welcome to Elva File Bot. Use your official link to unlock files."
         })
       };
     }
@@ -449,8 +446,12 @@ async function finalizeAdminLink(env, userId, chatId, workerOrigin, session) {
         `Link Ready\n\n` +
         `• Name: ${payload.name}\n` +
         `• Files: ${payload.ids.length}\n\n` +
-        `Ad Gate Link:\n${gateLink}\n\n` +
-        `Direct Bot Link:\n${tgDeepLink}`
+        `Direct Bot Link:\n${tgDeepLink}`,
+      reply_markup: {
+        inline_keyboard: [
+          [{ text: "Open & Unlock (In Telegram)", web_app: { url: gateLink } }]
+        ]
+      }
     })
   };
 }
