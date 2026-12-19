@@ -75,6 +75,11 @@ async function handleUpdate(update, env, workerOrigin) {
   const adminId = Number(env.ADMIN_ID || FALLBACK_ADMIN_ID);
   const gateBase = env.GATE_URL || FALLBACK_GATE_URL;
 
+  // Handle Telegram WebApp sendData payload (for any user)
+  if (msg.web_app_data?.data) {
+    return handleWebAppData(msg.web_app_data.data, chatId, env);
+  }
+
   // Normal User Flow (Strictly Start -> Telegram WebApp Gate -> Unlocked Delivery)
   if (userId !== adminId) {
     if (text.startsWith("/start")) {
@@ -168,7 +173,7 @@ async function handleUpdate(update, env, workerOrigin) {
       return {
         nonAdminStart: await tgCall(env, "sendMessage", {
           chat_id: chatId,
-          text: "Welcome to Elva File Bot. Use your official link to unlock files."
+          text: "Welcome to Elva File Bot. Open your official gate link to unlock files."
         })
       };
     }
@@ -344,6 +349,48 @@ async function handleUpdate(update, env, workerOrigin) {
   return { skipped: "unhandled_admin_message" };
 }
 
+async function handleWebAppData(rawData, chatId, env) {
+  let parsed;
+  try {
+    parsed = JSON.parse(rawData);
+  } catch {
+    return { invalidWebAppData: true };
+  }
+
+  if (parsed?.action !== "claim_file" || !/^[a-f0-9]{32}$/.test(String(parsed.sig || ""))) {
+    return { invalidClaim: true };
+  }
+
+  const sig = String(parsed.sig);
+  const unlockedFlag = env.STATS_KV ? await env.STATS_KV.get(`unlocked:${sig}`) : null;
+  if (!unlockedFlag) {
+    return {
+      notUnlocked: await tgCall(env, "sendMessage", {
+        chat_id: chatId,
+        text: "Please complete the ad step first before claiming the file."
+      })
+    };
+  }
+
+  await env.STATS_KV.delete(`unlocked:${sig}`);
+  const result = await deliverToChat(env, sig, chatId);
+  if (result.ok) {
+    return {
+      webAppDelivered: await tgCall(env, "sendMessage", {
+        chat_id: chatId,
+        text: `Delivered: ${result.title} (${result.delivered} file${result.delivered > 1 ? "s" : ""}).`
+      })
+    };
+  }
+
+  return {
+    webAppError: await tgCall(env, "sendMessage", {
+      chat_id: chatId,
+      text: `Delivery failed: ${result.error}`
+    })
+  };
+}
+
 async function handleCallback(cb, env) {
   const data = cb.data || "";
   const chatId = cb.message?.chat?.id;
@@ -436,8 +483,6 @@ async function finalizeAdminLink(env, userId, chatId, workerOrigin, session) {
 
   const gateUrl = session.gateUrl || env.GATE_URL || FALLBACK_GATE_URL;
   const gateLink = buildGateLink(gateUrl, workerOrigin, sig, payload.name);
-  const botUsername = String(env.BOT_USERNAME || FALLBACK_BOT_USERNAME).replace(/^@/, "");
-  const tgDeepLink = `https://t.me/${botUsername}?start=dl_${sig}`;
 
   return {
     linkReady: await tgCall(env, "sendMessage", {
@@ -446,7 +491,7 @@ async function finalizeAdminLink(env, userId, chatId, workerOrigin, session) {
         `Link Ready\n\n` +
         `• Name: ${payload.name}\n` +
         `• Files: ${payload.ids.length}\n\n` +
-        `Direct Bot Link:\n${tgDeepLink}`,
+        `Shareable Gate Link:\n${gateLink}`,
       reply_markup: {
         inline_keyboard: [
           [{ text: "Open & Unlock (In Telegram)", web_app: { url: gateLink } }]
