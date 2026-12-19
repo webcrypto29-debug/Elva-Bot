@@ -50,7 +50,9 @@
     }
     h1 { font-size: 21px; margin: 0 0 6px; word-break: break-word; }
     .sub { color: var(--muted); font-size: 14px; margin: 0 0 18px; line-height: 1.45; }
-    button {
+    button, a.btn {
+      display: block;
+      text-decoration: none;
       width: 100%;
       border-radius: 12px;
       border: 0;
@@ -71,6 +73,11 @@
       color: #052e16;
       cursor: pointer;
     }
+    a.secondary {
+      background: #1e293b;
+      color: #e2e8f0;
+      border: 1px solid var(--border);
+    }
     button:disabled { opacity: 0.45; cursor: not-allowed; }
     .status {
       margin-top: 14px;
@@ -82,6 +89,7 @@
     }
     .status.ok { color: #86efac; }
     .status.err { color: #fca5a5; }
+    .hidden { display: none; }
   </style>
 </head>
 <body>
@@ -92,6 +100,7 @@
 
     <button id="adBtn" class="primary" type="button">1. Watch Ad to Unlock</button>
     <button id="claimBtn" class="success" type="button" disabled>2. Get File</button>
+    <a id="botFallbackBtn" class="btn secondary hidden" href="#">Open Bot to Link Telegram Chat</a>
 
     <div id="status" class="status"></div>
   </div>
@@ -133,6 +142,7 @@
     const badgeEl = document.getElementById("fileCountBadge");
     const adBtn = document.getElementById("adBtn");
     const claimBtn = document.getElementById("claimBtn");
+    const botFallbackBtn = document.getElementById("botFallbackBtn");
     const statusEl = document.getElementById("status");
 
     const tgUserId = getTelegramUserId();
@@ -175,8 +185,9 @@
       setStatus("err", "Invalid or missing link ID.");
     } else if (!tgUserId) {
       adBtn.disabled = true;
-      setStatus("err", "Opening bot to verify your Telegram chat...");
-      window.location.replace(`https://t.me/${BOT_USERNAME}?start=dl_${encodeURIComponent(itemId)}`);
+      botFallbackBtn.href = `https://t.me/${BOT_USERNAME}?start=dl_${encodeURIComponent(itemId)}`;
+      botFallbackBtn.classList.remove("hidden");
+      setStatus("err", "Telegram chat ID missing. Tap the button above to open the bot once.");
     }
 
     function ensureAdSdk(timeoutMs = 8000) {
@@ -220,7 +231,7 @@
     }
 
     (async function loadMeta() {
-      if (!validId || !apiBase || !tgUserId) return;
+      if (!validId || !apiBase) return;
       try {
         const { resp, data } = await fetchJson(`${apiBase}/meta?id=${encodeURIComponent(itemId)}`);
         if (!resp.ok || !data.ok) {
