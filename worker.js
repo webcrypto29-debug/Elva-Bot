@@ -123,14 +123,17 @@ async function handleUpdate(update, env, workerOrigin) {
         }
         const parsed = JSON.parse(raw);
         const views = Number((env.STATS_KV && (await env.STATS_KV.get(`views:${id}`))) || 0);
-        const gateLink = buildGateLink(parsed.gateUrl || gateBase, id, chatId);
+        const gateLink = buildGateLink(parsed.gateUrl || gateBase, id, chatId, workerOrigin);
         return {
           gatePrompt: await tgCall(env, "sendMessage", {
             chat_id: chatId,
             text:
               `File: ${parsed.name || "Protected File"}\n` +
               `Views: ${views}\n\n` +
-              `Open the link below, watch the ad, and tap Get File:\n${gateLink}`
+              `Tap below to watch the ad and get your file:`,
+            reply_markup: {
+              inline_keyboard: [[{ text: "Open Gate & Watch Ad", url: gateLink }]]
+            }
           })
         };
       }
@@ -299,11 +302,12 @@ function buildBotStartLink(env, id) {
   return `https://t.me/${botUsername}?start=dl_${encodeURIComponent(id)}`;
 }
 
-function buildGateLink(gateUrl, id, chatId) {
+function buildGateLink(gateUrl, id, chatId, apiOrigin) {
   const base = (gateUrl || FALLBACK_GATE_URL).replace(/\/+$/, "");
   const sep = base.includes("?") ? "&" : "?";
   const uidPart = chatId ? `&uid=${encodeURIComponent(String(chatId))}` : "";
-  return `${base}${sep}id=${encodeURIComponent(id)}${uidPart}`;
+  const apiPart = apiOrigin ? `&api=${encodeURIComponent(apiOrigin)}` : "";
+  return `${base}${sep}id=${encodeURIComponent(id)}${uidPart}${apiPart}`;
 }
 
 async function finalizeAdminLink(env, userId, chatId, workerOrigin, session) {
@@ -368,12 +372,7 @@ async function handleDeliver(request, env) {
   const id = extractTokenId(body.id || body.sig);
   const userChatId = Number(body.chat_id || 0);
   if (!id || !Number.isSafeInteger(userChatId) || userChatId <= 0) {
-    return jsonResponse({ ok: false, error: "Missing Telegram session. Open the link from the bot first." }, 400);
-  }
-
-  const knownUser = env.STATS_KV ? await env.STATS_KV.get(`user:${userChatId}`) : null;
-  if (!knownUser) {
-    return jsonResponse({ ok: false, error: "Start the bot first so it can message your chat." }, 400);
+    return jsonResponse({ ok: false, error: "Open the link from the bot first." }, 400);
   }
 
   const userKey = `unlocked:${id}:${userChatId}`;
