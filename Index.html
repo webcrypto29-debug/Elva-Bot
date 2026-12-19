@@ -1,0 +1,135 @@
+<!DOCTYPE html>
+<html lang="hi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>File Unlock Gate</title>
+  <style>
+    body {
+      font-family: system-ui, -apple-system, sans-serif;
+      background: #0f172a;
+      color: #f8fafc;
+      display: flex;
+      min-height: 100vh;
+      align-items: center;
+      justify-content: center;
+      margin: 0;
+      padding: 16px;
+    }
+    .card {
+      width: 100%;
+      max-width: 420px;
+      background: #1e293b;
+      border-radius: 14px;
+      padding: 24px;
+      box-shadow: 0 12px 30px rgba(0,0,0,0.35);
+    }
+    h1 { font-size: 20px; margin: 0 0 8px; }
+    p { color: #cbd5e1; font-size: 14px; line-height: 1.5; }
+    input, button {
+      width: 100%;
+      box-sizing: border-box;
+      border-radius: 10px;
+      border: 0;
+      padding: 12px 14px;
+      font-size: 15px;
+      margin-top: 10px;
+    }
+    input { background: #0f172a; color: #fff; border: 1px solid #334155; }
+    button { background: #2563eb; color: #fff; font-weight: 600; cursor: pointer; }
+    button:disabled { opacity: 0.55; cursor: not-allowed; }
+    .status { margin-top: 14px; font-size: 13px; color: #93c5fd; min-height: 20px; }
+  </style>
+</head>
+<body>
+  <div class="card">
+    <h1>फ़ाइल अनलॉक करें</h1>
+    <p>अपना Telegram Chat ID डालें और विज्ञापन पूरा करके फ़ाइल प्राप्त करें।</p>
+
+    <input id="chatIdInput" type="number" placeholder="अपना Telegram Chat ID (उदा. 2065836523)" />
+    <button id="adBtn" type="button">Step 1: विज्ञापन देखें</button>
+    <button id="deliverBtn" type="button" disabled>Step 2: फ़ाइल भेजें</button>
+    <div id="status" class="status"></div>
+  </div>
+
+  <script>
+    const ZONE_ID = "12525707";
+    const params = new URLSearchParams(window.location.search);
+    const sig = params.get("sig") || "";
+    const apiBase = params.get("api") || "";
+
+    const chatInput = document.getElementById("chatIdInput");
+    const adBtn = document.getElementById("adBtn");
+    const deliverBtn = document.getElementById("deliverBtn");
+    const statusEl = document.getElementById("status");
+
+    let adDone = false;
+
+    (function loadMonetag() {
+      const s = document.createElement("script");
+      s.src = "https://libtl.com/sdk.js";
+      s.dataset.zone = ZONE_ID;
+      s.dataset.sdk = "show_" + ZONE_ID;
+      s.async = true;
+      document.head.appendChild(s);
+    })();
+
+    adBtn.addEventListener("click", async () => {
+      const chatId = Number(chatInput.value.trim());
+      if (!chatId) {
+        statusEl.textContent = "कृपया सही Telegram Chat ID डालें।";
+        return;
+      }
+
+      adBtn.disabled = true;
+      statusEl.textContent = "विज्ञापन लोड हो रहा है...";
+
+      try {
+        const sdkFn = window["show_" + ZONE_ID];
+        if (typeof sdkFn === "function") {
+          await sdkFn();
+        }
+        adDone = true;
+        deliverBtn.disabled = false;
+        statusEl.textContent = "विज्ञापन पूरा हुआ। अब 'फ़ाइल भेजें' दबाएं।";
+      } catch (err) {
+        adBtn.disabled = false;
+        statusEl.textContent = "विज्ञापन पूरा नहीं हुआ, दोबारा प्रयास करें।";
+      }
+    });
+
+    deliverBtn.addEventListener("click", async () => {
+      const chatId = Number(chatInput.value.trim());
+      if (!sig || !apiBase) {
+        statusEl.textContent = "लिंक में sig या api पैरामीटर नहीं मिला।";
+        return;
+      }
+      if (!adDone || !chatId) {
+        statusEl.textContent = "पहले विज्ञापन पूरा करें और Chat ID भरें।";
+        return;
+      }
+
+      deliverBtn.disabled = true;
+      statusEl.textContent = "Telegram पर फ़ाइल भेजी जा रही है...";
+
+      try {
+        const resp = await fetch(`${apiBase}/deliver`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ sig, chat_id: chatId, ad_verified: true })
+        });
+        const data = await resp.json();
+        if (resp.ok && data.ok) {
+          statusEl.textContent = `सफल! ${data.delivered} फ़ाइल आपके Telegram चैट में भेज दी गई है।`;
+        } else {
+          deliverBtn.disabled = false;
+          statusEl.textContent = `त्रुटि: ${data.error || "डिलीवरी विफल"}`;
+        }
+      } catch {
+        deliverBtn.disabled = false;
+        statusEl.textContent = "नेटवर्क एरर आया, दोबारा कोशिश करें।";
+      }
+    });
+  </script>
+</body>
+</html>
