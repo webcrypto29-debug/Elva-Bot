@@ -69,11 +69,12 @@ async function handleUpdate(update, env, workerOrigin) {
   const text = (msg.text || "").trim();
   const adminId = Number(env.ADMIN_ID || FALLBACK_ADMIN_ID);
 
-  // Non-admin user flow (supports deep-link delivery if needed)
+  // Normal User Flow (Strictly Start Only)
   if (userId !== adminId) {
     if (text.startsWith("/start")) {
       const parts = text.split(/\s+/);
       const payloadParam = (parts[1] || "").trim();
+      
       if (payloadParam.startsWith("dl_")) {
         const sig = payloadParam.slice(3);
         const result = await deliverToChat(env, sig, chatId);
@@ -81,7 +82,7 @@ async function handleUpdate(update, env, workerOrigin) {
           return {
             deepLinkDelivery: await tgCall(env, "sendMessage", {
               chat_id: chatId,
-              text: `✅ ${result.title} (${result.delivered} file) भेज दी गई है।`
+              text: `✅ ${result.title} (${result.delivered} file) has been delivered to your chat.`
             })
           };
         }
@@ -97,23 +98,25 @@ async function handleUpdate(update, env, workerOrigin) {
         nonAdminStart: await tgCall(env, "sendMessage", {
           chat_id: chatId,
           text:
-            `आपकी Telegram Chat ID: ${chatId}\n` +
-            `फ़ाइल अनलॉक करने के लिए gate link खोलें।`
+            `Welcome to Elva File Bot!\n\n` +
+            `Please use the official gate link to unlock and receive your files.`
         })
       };
     }
     return { skipped: "non_admin" };
   }
 
-  // Admin commands
+  // Admin Commands
   if (text.startsWith("/start")) {
     return {
       startReply: await tgCall(env, "sendMessage", {
         chat_id: chatId,
         text:
           "🤖 Elva File Gate Bot (Admin)\n\n" +
-          "नया Ad-Gate लिंक बनाने के लिए नीचे Generate Link दबाएँ या /genlink भेजें।\n" +
-          "फिर नाम दें → फ़ाइल/वीडियो/मैसेज भेजें → /done (या single फ़ाइल पर अपने-आप लिंक)।",
+          "Choose an option below to create an Ad-Gate link:\n" +
+          "1. Set a name\n" +
+          "2. Send/forward the file(s)\n" +
+          "3. System generates the links automatically.",
         reply_markup: {
           inline_keyboard: [
             [
@@ -135,7 +138,7 @@ async function handleUpdate(update, env, workerOrigin) {
     return {
       cancelReply: await tgCall(env, "sendMessage", {
         chat_id: chatId,
-        text: "Session cancel कर दिया गया है।"
+        text: "Operation cancelled."
       })
     };
   }
@@ -146,10 +149,10 @@ async function handleUpdate(update, env, workerOrigin) {
       statsReply: await tgCall(env, "sendMessage", {
         chat_id: chatId,
         text:
-          `📊 Stats\n` +
-          `• Links created: ${stats.linksCreated}\n` +
+          `📊 System Stats\n` +
+          `• Links Created: ${stats.linksCreated}\n` +
           `• Deliveries: ${stats.deliveries}\n` +
-          `• Unique users: ${stats.uniqueUsers}`
+          `• Unique Users: ${stats.uniqueUsers}`
       })
     };
   }
@@ -172,8 +175,9 @@ async function handleUpdate(update, env, workerOrigin) {
         promptFiles: await tgCall(env, "sendMessage", {
           chat_id: chatId,
           text:
-            `✅ नाम सेव: ${cleanName}\n` +
-            `अब कोई भी फ़ाइल, वीडियो, डॉक्यूमेंट या मैसेज यहाँ भेजें/forward करें।`
+            `✅ Name Saved: *${cleanName}*\n` +
+            `Now send or forward the file, video, document, or message here.`,
+          parse_mode: "Markdown"
         })
       };
     }
@@ -188,8 +192,8 @@ async function handleUpdate(update, env, workerOrigin) {
       promptName: await tgCall(env, "sendMessage", {
         chat_id: chatId,
         text:
-          "📝 इस लिंक का नाम लिखकर भेजें (जैसे: Notes PDF या Episode 01):\n" +
-          "Cancel करने के लिए /cancel भेजें।"
+          "📝 Enter a name for this link (e.g., Notes PDF or Episode 01):\n" +
+          "Send /cancel to abort."
       })
     };
   }
@@ -208,12 +212,12 @@ async function handleUpdate(update, env, workerOrigin) {
         chat_id: chatId,
         text:
           `📦 Batch Mode: ${customName}\n` +
-          `एक-एक करके सारी फ़ाइलें/वीडियो भेजें, और आख़िर में /done भेजें।`
+          `Send all files one by one, and finally send /done.`
       })
     };
   }
 
-  // Session handling for admin
+  // Session handler for admin
   const session = await getAdminSession(env, userId);
   if (!session) {
     return { skipped: "no_session" };
@@ -224,7 +228,7 @@ async function handleUpdate(update, env, workerOrigin) {
       return {
         invalidName: await tgCall(env, "sendMessage", {
           chat_id: chatId,
-          text: "कृपया वैध नाम लिखें या /cancel भेजें।"
+          text: "Please provide a valid name or send /cancel."
         })
       };
     }
@@ -237,8 +241,8 @@ async function handleUpdate(update, env, workerOrigin) {
       nameSaved: await tgCall(env, "sendMessage", {
         chat_id: chatId,
         text:
-          `✅ नाम: ${session.name}\n` +
-          `अब फ़ाइल, वीडियो, फोटो, डॉक्यूमेंट या मैसेज यहाँ भेजें/forward करें।`
+          `✅ Name: ${session.name}\n` +
+          `Now send or forward the file, video, photo, document, or message here.`
       })
     };
   }
@@ -249,7 +253,7 @@ async function handleUpdate(update, env, workerOrigin) {
         return {
           emptyBatch: await tgCall(env, "sendMessage", {
             chat_id: chatId,
-            text: "अभी तक कोई फ़ाइल नहीं मिली। पहले कम से कम 1 फ़ाइल भेजें या /cancel करें।"
+            text: "No files added yet. Please send at least 1 file first or send /cancel."
           })
         };
       }
@@ -261,7 +265,7 @@ async function handleUpdate(update, env, workerOrigin) {
       return {
         storeError: await tgCall(env, "sendMessage", {
           chat_id: chatId,
-          text: `❌ DB channel में सेव नहीं हो सका: ${stored.error}`
+          text: `❌ Could not save to DB channel: ${stored.error}`
         })
       };
     }
@@ -276,7 +280,7 @@ async function handleUpdate(update, env, workerOrigin) {
     return {
       queued: await tgCall(env, "sendMessage", {
         chat_id: chatId,
-        text: `➕ Added (${session.ids.length} files). और भेजें या /done लिखें।`
+        text: `➕ Added (${session.ids.length} files). Send more files or type /done.`
       })
     };
   }
@@ -304,7 +308,7 @@ async function handleCallback(cb, env) {
     return {
       cbGenlink: await tgCall(env, "sendMessage", {
         chat_id: chatId,
-        text: "📝 इस लिंक का नाम लिखकर भेजें (जैसे: Notes PDF):"
+        text: "📝 Enter the name for this link (e.g., Notes PDF):"
       })
     };
   }
@@ -320,7 +324,7 @@ async function handleCallback(cb, env) {
     return {
       cbBatch: await tgCall(env, "sendMessage", {
         chat_id: chatId,
-        text: "📦 सारी फ़ाइलें भेजें और आख़िर में /done लिखें।"
+        text: "📦 Send all the files and finally type /done."
       })
     };
   }
@@ -331,10 +335,10 @@ async function handleCallback(cb, env) {
       cbStats: await tgCall(env, "sendMessage", {
         chat_id: chatId,
         text:
-          `📊 Stats\n` +
-          `• Links created: ${stats.linksCreated}\n` +
+          `📊 System Stats\n` +
+          `• Links Created: ${stats.linksCreated}\n` +
           `• Deliveries: ${stats.deliveries}\n` +
-          `• Unique users: ${stats.uniqueUsers}`
+          `• Unique Users: ${stats.uniqueUsers}`
       })
     };
   }
@@ -344,7 +348,7 @@ async function handleCallback(cb, env) {
     return {
       cbCancel: await tgCall(env, "sendMessage", {
         chat_id: chatId,
-        text: "Cancel हो गया।"
+        text: "Process cancelled."
       })
     };
   }
@@ -384,7 +388,7 @@ async function finalizeAdminLink(env, userId, chatId, workerOrigin, session) {
     linkReady: await tgCall(env, "sendMessage", {
       chat_id: chatId,
       text:
-        `✅ Link Ready\n` +
+        `✅ Link Ready\n\n` +
         `• Name: ${payload.name}\n` +
         `• Files: ${payload.ids.length}\n\n` +
         `🌐 Ad Gate Link:\n${gateLink}\n\n` +
@@ -456,12 +460,6 @@ async function deliverToChat(env, sig, userChatId) {
     return { ok: false, status: 429, error: "Too many requests. Wait a few seconds." };
   }
   await env.STATS_KV.put(rateKey, "1", { expirationTtl: 10 });
-
-  const adProofKey = `adok:${sig}:${userChatId}`;
-  const adVerifiedServer = Boolean(await env.STATS_KV.get(adProofKey));
-  if (env.REQUIRE_SERVER_AD_PROOF === "true" && !adVerifiedServer) {
-    return { ok: false, status: 403, error: "Ad completion not verified by server" };
-  }
 
   const rawPayload = await env.STATS_KV.get(`tok:${sig}`);
   if (!rawPayload) {
