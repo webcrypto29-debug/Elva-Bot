@@ -2,7 +2,7 @@ const FALLBACK_BOT_TOKEN = "9208515883:AAG-M7PZtoLbh9D8J_lhRB2szQGPcCh1DaU";
 const FALLBACK_ADMIN_ID = 2065836523;
 const FALLBACK_DB_CHANNEL_ID = -1005943539048;
 const FALLBACK_BOT_USERNAME = "Elva728_bot";
-const FALLBACK_MINI_APP_SHORT_NAME = ""; // Optional: e.g. "gate" if configured in @BotFather
+const FALLBACK_MINI_APP_SHORT_NAME = "";
 const FALLBACK_GATE_URL = "https://webcrypto29-debug.github.io/Elva-Bot/";
 
 const CORS_HEADERS = {
@@ -116,11 +116,12 @@ async function handleUpdate(update, env, workerOrigin) {
           return { expiredLink: await tgCall(env, "sendMessage", { chat_id: chatId, text: "This link has expired." }) };
         }
         const parsed = JSON.parse(raw);
+        const views = Number((env.STATS_KV && (await env.STATS_KV.get(`views:${id}`))) || 0);
         const gateLink = buildShortGateLink(parsed.gateUrl || gateBase, id);
         return {
           gatePrompt: await tgCall(env, "sendMessage", {
             chat_id: chatId,
-            text: `File: ${parsed.name || "Protected File"}\n\nTap below to watch the ad and unlock inside Telegram.`,
+            text: `File: ${parsed.name || "Protected File"}\nViews: ${views}\n\nTap below to watch the ad and unlock inside Telegram.`,
             reply_markup: {
               inline_keyboard: [[{ text: "Unlock & Get File", web_app: { url: gateLink } }]]
             }
@@ -131,7 +132,7 @@ async function handleUpdate(update, env, workerOrigin) {
       return {
         nonAdminStart: await tgCall(env, "sendMessage", {
           chat_id: chatId,
-          text: "Welcome to Elva File Bot. Open your official bot link to unlock files."
+          text: "Welcome to Elva File Bot. Open your official file link to unlock files."
         })
       };
     }
@@ -142,7 +143,12 @@ async function handleUpdate(update, env, workerOrigin) {
     return {
       startReply: await tgCall(env, "sendMessage", {
         chat_id: chatId,
-        text: "Elva File Gate Bot (Admin)\n1. /genlink (single) or /batch (multiple)\n2. Enter name\n3. Send file(s)"
+        text:
+          "Elva File Gate Bot (Admin)\n" +
+          "• /genlink <name> — Single file link\n" +
+          "• /batch <name> — Multiple files link (end with /done)\n" +
+          "• /stats — View counts per file/batch\n" +
+          "• /cancel — Cancel current flow"
       })
     };
   }
@@ -150,6 +156,10 @@ async function handleUpdate(update, env, workerOrigin) {
   if (text === "/cancel") {
     await clearAdminSession(env, userId);
     return { cancelReply: await tgCall(env, "sendMessage", { chat_id: chatId, text: "Cancelled." }) };
+  }
+
+  if (text === "/stats") {
+    return handleAdminStats(env, chatId);
   }
 
   if (text.startsWith("/genlink")) {
@@ -208,6 +218,56 @@ async function handleUpdate(update, env, workerOrigin) {
   }
 
   return { skipped: "unhandled" };
+}
+
+async function handleAdminStats(env, chatId) {
+  if (!env.STATS_KV) {
+    return tgCall(env, "sendMessage", { chat_id: chatId, text: "STATS_KV not bound." });
+  }
+
+  const indexRaw = await env.STATS_KV.get("stats:index");
+  const ids = indexRaw ? JSON.parse(indexRaw) : [];
+
+  if (!Array.isArray(ids) || !ids.length) {
+    return tgCall(env, "sendMessage", { chat_id: chatId, text: "Abhi koi stats record nahi hai." });
+  }
+
+  const rows = [];
+  let totalViews = 0;
+  for (const id of ids.slice(-50)) {
+    const raw = await env.STATS_KV.get(`tok:${id}`);
+    const views = Number((await env.STATS_KV.get(`views:${id}`)) || 0);
+    totalViews += views;
+    let name = "Expired / Old Link";
+    let type = "file";
+    if (raw) {
+      const parsed = JSON.parse(raw);
+      name = parsed.name || name;
+      type = parsed.type || type;
+    }
+    rows.push({ id, name, type, views });
+  }
+
+  rows.sort((a, b) => b.views - a.views);
+  const lines = [`📊 Elva Stats (Total Views: ${totalViews})`, ""];
+  for (const r of rows.slice(0, 20)) {
+    lines.push(`• ${r.id} [${r.type}] — ${r.views} views | ${r.name}`);
+  }
+  return tgCall(env, "sendMessage", { chat_id: chatId, text: lines.join("\n") });
+}
+
+async function appendStatsIndex(env, id) {
+  if (!env.STATS_KV) return;
+  const raw = await env.STATS_KV.get("stats:index");
+  let list = [];
+  if (raw) {
+    try { list = JSON.parse(raw); } catch { list = []; }
+  }
+  if (!list.includes(id)) {
+    list.push(id);
+    if (list.length > 200) list = list.slice(-200);
+    await env.STATS_KV.put("stats:index", JSON.stringify(list));
+  }
 }
 
 async function handleCallback(cb, env) {
@@ -277,19 +337,22 @@ async function handleMeta(url, env) {
 
   const parsed = JSON.parse(raw);
   const count = Array.isArray(parsed.items) ? parsed.items.length : (parsed.ids?.length || 1);
-  return jsonResponse({ ok: true, id, name: parsed.name || "Protected File", count });
+  const views = Number((await env.STATS_KV.get(`views:${id}`)) || 0);
+  return jsonResponse({ ok: true, id, name: parsed.name || "Protected File", count, views });
 }
 
 async function handleUnlock(request, env) {
   let body;
   try { body = await request.json(); } catch { return jsonResponse({ ok: false, error: "Invalid JSON" }, 400); }
   const id = extractTokenId(body.id || body.sig);
+  const chatId = Number(body.chat_id || 0);
   if (!id || !env.STATS_KV) return jsonResponse({ ok: false, error: "Invalid request or KV missing" }, 400);
 
   const raw = await env.STATS_KV.get(`tok:${id}`);
   if (!raw) return jsonResponse({ ok: false, error: "Link expired" }, 404);
 
-  await env.STATS_KV.put(`unlocked:${id}`, "1", { expirationTtl: 900 });
+  const key = chatId > 0 ? `unlocked:${id}:${chatId}` : `unlocked:${id}`;
+  await env.STATS_KV.put(key, "1", { expirationTtl: 900 });
   return jsonResponse({ ok: true });
 }
 
@@ -303,7 +366,12 @@ async function handleDeliver(request, env) {
     return jsonResponse({ ok: false, error: "Invalid id or chat_id" }, 400);
   }
 
-  const unlockedFlag = env.STATS_KV ? await env.STATS_KV.get(`unlocked:${id}`) : null;
+  const userKey = `unlocked:${id}:${userChatId}`;
+  const legacyKey = `unlocked:${id}`;
+  const unlockedFlag = env.STATS_KV
+    ? ((await env.STATS_KV.get(userKey)) || (await env.STATS_KV.get(legacyKey)))
+    : null;
+
   if (!unlockedFlag) {
     return jsonResponse({ ok: false, error: "Complete the ad step first" }, 403);
   }
@@ -313,8 +381,14 @@ async function handleDeliver(request, env) {
     return jsonResponse({ ok: false, error: result.error, details: result.details }, result.status || 400);
   }
 
-  await env.STATS_KV.delete(`unlocked:${id}`);
-  return jsonResponse({ ok: true, name: result.title, delivered: result.delivered });
+  await env.STATS_KV.delete(userKey);
+  await env.STATS_KV.delete(legacyKey);
+  const currentViews = Number((await env.STATS_KV.get(`views:${id}`)) || 0);
+  const nextViews = currentViews + 1;
+  await env.STATS_KV.put(`views:${id}`, String(nextViews), { expirationTtl: 2592000 });
+  await appendStatsIndex(env, id);
+
+  return jsonResponse({ ok: true, name: result.title, delivered: result.delivered, views: nextViews });
 }
 
 async function sendMediaByFileId(env, chatId, media) {
@@ -408,6 +482,8 @@ async function createShortPayloadId(env, payload) {
   const id = crypto.randomUUID().replace(/-/g, "").slice(0, 12);
   if (env.STATS_KV) {
     await env.STATS_KV.put(`tok:${id}`, JSON.stringify(payload), { expirationTtl: 86400 });
+    await env.STATS_KV.put(`views:${id}`, "0", { expirationTtl: 2592000 });
+    await appendStatsIndex(env, id);
   }
   return id;
 }
