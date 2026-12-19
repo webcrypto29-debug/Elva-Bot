@@ -5,3 +5,9 @@ compatibility_date = "2025-01-01"
 [[kv_namespaces]]
 binding = "STATS_KV"
 id = "5322e5572b074b89b3ce14a4af69aae0"
+
+[vars]
+ADMIN_ID = "2065836523"
+DB_CHANNEL_ID = "-1005943539048"
+GATE_URL = "https://webcrypto29-debug.github.io/Elva-Bot/"
+REQUIRE_SERVER_AD_PROOF = "false"
