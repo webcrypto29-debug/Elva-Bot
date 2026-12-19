@@ -93,13 +93,14 @@
 
     <button id="adBtn" class="primary" type="button">1. Watch Ad to Unlock</button>
     <button id="claimBtn" class="success" type="button" disabled>2. Get File in Telegram</button>
-    <a id="deepLinkBtn" class="btn success" href="#" style="display:none;">Open Bot & Get File</a>
+    <a id="deepLinkBtn" class="btn success" href="#" style="display:none;">Open Bot &amp; Get File</a>
 
     <div id="status" class="status"></div>
   </div>
 
   <script>
     const ZONE_ID = "12525707";
+    const FALLBACK_BOT = "Elva728_bot";
     const params = new URLSearchParams(window.location.search);
     const sig = (params.get("sig") || "").trim();
     const rawApi = (params.get("api") || "").trim();
@@ -117,7 +118,7 @@
     const statusEl = document.getElementById("status");
 
     titleEl.textContent = fallbackName;
-    let botUsername = "";
+    let botUsername = FALLBACK_BOT;
     let adDone = false;
 
     function normalizeApiBase(raw) {
@@ -186,47 +187,55 @@
     });
 
     claimBtn.addEventListener("click", async () => {
-      if (!adDone || !/^[a-f0-9]{32}$/.test(sig)) return;
+      if (!adDone || !/^[a-f0-9]{32}$/.test(sig) || !apiBase) {
+        statusEl.className = "status err";
+        statusEl.textContent = "Invalid gate parameters.";
+        return;
+      }
 
-      if (tgUserId > 0 && apiBase) {
-        claimBtn.disabled = true;
-        statusEl.className = "status";
-        statusEl.textContent = "Delivering file to Telegram...";
-        try {
-          const resp = await fetch(`${apiBase}/deliver`, {
+      claimBtn.disabled = true;
+      statusEl.className = "status";
+      statusEl.textContent = "Unlocking your file...";
+
+      try {
+        const unlockResp = await fetch(`${apiBase}/unlock`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ sig })
+        });
+        const unlockData = await unlockResp.json();
+        if (!unlockResp.ok || !unlockData.ok) {
+          claimBtn.disabled = false;
+          statusEl.className = "status err";
+          statusEl.textContent = unlockData.error || "Could not unlock link.";
+          return;
+        }
+
+        if (tgUserId > 0) {
+          const delResp = await fetch(`${apiBase}/deliver`, {
             method: "POST",
             headers: { "Content-Type": "application/json" },
             body: JSON.stringify({ sig, chat_id: tgUserId })
           });
-          const data = await resp.json();
-          if (resp.ok && data.ok) {
+          const delData = await delResp.json();
+          if (delResp.ok && delData.ok) {
             statusEl.className = "status ok";
-            statusEl.textContent = `Success! ${data.delivered} file(s) sent to your Telegram chat.`;
+            statusEl.textContent = `Success! ${delData.delivered} file(s) sent to your Telegram chat.`;
             return;
           }
-          claimBtn.disabled = false;
-          statusEl.className = "status err";
-          statusEl.textContent = data.error || "Delivery failed";
-          return;
-        } catch {
-          claimBtn.disabled = false;
-          statusEl.className = "status err";
-          statusEl.textContent = "Network error. Please try again.";
-          return;
         }
-      }
 
-      if (!botUsername) {
+        const botUrl = unlockData.botUrl || `https://t.me/${botUsername}?start=unlock_${sig}`;
+        deepLinkBtn.href = botUrl;
+        deepLinkBtn.style.display = "block";
+        statusEl.className = "status ok";
+        statusEl.textContent = "Unlocked! Redirecting to Telegram...";
+        window.location.href = botUrl;
+      } catch {
+        claimBtn.disabled = false;
         statusEl.className = "status err";
-        statusEl.textContent = "Bot username is not configured.";
-        return;
+        statusEl.textContent = "Network error. Please try again.";
       }
-      const url = `https://t.me/${botUsername}?start=dl_${sig}`;
-      deepLinkBtn.href = url;
-      deepLinkBtn.style.display = "block";
-      statusEl.className = "status ok";
-      statusEl.textContent = "Tap below to open Telegram and receive your file automatically.";
-      window.location.href = url;
     });
   </script>
 </body>
