@@ -4,18 +4,17 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Unlock Your File</title>
+  <script src="https://telegram.org/js/telegram-web-app.js"></script>
   <style>
     :root {
       --bg: #0b1120;
       --card: #131c31;
-      --input: #0b1120;
       --border: #26344f;
       --text: #f8fafc;
       --muted: #94a3b8;
       --accent: #3b82f6;
       --accent-hover: #2563eb;
       --ok: #22c55e;
-      --warn: #f59e0b;
     }
     * { box-sizing: border-box; }
     body {
@@ -31,7 +30,7 @@
     }
     .card {
       width: 100%;
-      max-width: 430px;
+      max-width: 420px;
       background: var(--card);
       border: 1px solid var(--border);
       border-radius: 18px;
@@ -51,71 +50,30 @@
     }
     h1 { font-size: 21px; margin: 0 0 6px; word-break: break-word; }
     .sub { color: var(--muted); font-size: 14px; margin: 0 0 18px; line-height: 1.45; }
-    .steps {
-      display: grid;
-      grid-template-columns: 1fr 1fr;
-      gap: 8px;
-      margin-bottom: 14px;
-    }
-    .step-pill {
-      font-size: 12px;
-      padding: 8px 10px;
-      border-radius: 10px;
-      background: var(--input);
-      border: 1px solid var(--border);
-      color: var(--muted);
-      text-align: center;
-      font-weight: 600;
-    }
-    .step-pill.active {
-      border-color: var(--accent);
-      color: #fff;
-    }
-    .step-pill.done {
-      border-color: rgba(34, 197, 94, 0.5);
-      color: #86efac;
-    }
-    label { display: block; font-size: 12px; color: var(--muted); margin-top: 8px; }
-    input, button, a.btn {
+    button, a.btn {
       width: 100%;
       border-radius: 12px;
       border: 0;
-      padding: 13px 14px;
+      padding: 14px 16px;
       font-size: 15px;
-      margin-top: 8px;
+      margin-top: 10px;
       text-decoration: none;
       display: block;
       text-align: center;
-    }
-    input {
-      background: var(--input);
-      color: var(--text);
-      border: 1px solid var(--border);
-      text-align: left;
+      font-weight: 700;
     }
     button.primary {
       background: var(--accent);
       color: #fff;
-      font-weight: 700;
       cursor: pointer;
     }
     button.primary:hover:not(:disabled) { background: var(--accent-hover); }
-    button.success {
+    button.success, a.btn.success {
       background: var(--ok);
       color: #052e16;
-      font-weight: 700;
       cursor: pointer;
     }
     button:disabled { opacity: 0.45; cursor: not-allowed; }
-    .help {
-      margin-top: 10px;
-      font-size: 12px;
-      color: var(--muted);
-      display: flex;
-      justify-content: space-between;
-      gap: 8px;
-    }
-    .help a { color: #93c5fd; text-decoration: none; }
     .status {
       margin-top: 14px;
       font-size: 13px;
@@ -125,39 +83,19 @@
     }
     .status.ok { color: #86efac; }
     .status.err { color: #fca5a5; }
-    .tg-link {
-      margin-top: 10px;
-      background: rgba(59, 130, 246, 0.14);
-      border: 1px solid rgba(59, 130, 246, 0.35);
-      color: #dbeafe;
-      font-weight: 600;
-      font-size: 14px;
-    }
   </style>
 </head>
 <body>
   <div class="card">
     <div class="badge" id="fileCountBadge">Protected File</div>
     <h1 id="fileTitle">Unlock Your File</h1>
-    <p class="sub">1. Step 1 में Ad पूरा देखें · 2. Step 2 में Telegram Chat ID डालकर फ़ाइल मँगवाएँ।</p>
-
-    <div class="steps">
-      <div class="step-pill active" id="pill1">Step 1: Watch Ad</div>
-      <div class="step-pill" id="pill2">Step 2: Get File</div>
-    </div>
-
-    <label for="chatIdInput">Telegram Chat ID</label>
-    <input id="chatIdInput" type="number" inputmode="numeric" placeholder="e.g. 2065836523" />
-    <div class="help">
-      <span>अपनी ID नहीं पता?</span>
-      <a id="idBotLink" href="https://t.me/userinfobot" target="_blank" rel="noopener">Bot में ID देखें</a>
-    </div>
+    <p class="sub">Ad पूरा देखें और तुरंत Telegram में फ़ाइल पाएँ।</p>
 
     <button id="adBtn" class="primary" type="button">1. Watch Ad to Unlock</button>
-    <button id="deliverBtn" class="success" type="button" disabled>2. Send File to Telegram</button>
+    <button id="claimBtn" class="success" type="button" disabled>2. Get File in Telegram</button>
+    <a id="deepLinkBtn" class="btn success" href="#" style="display:none;">Open Bot &amp; Receive File</a>
 
     <div id="status" class="status"></div>
-    <a id="openBotBtn" class="btn tg-link" href="https://t.me/Elva728_bot" target="_blank" rel="noopener" style="display:none;">Open @Elva728_bot</a>
   </div>
 
   <script>
@@ -166,25 +104,21 @@
     const sig = (params.get("sig") || "").trim();
     const rawApi = (params.get("api") || "").trim();
     const fallbackName = (params.get("name") || "Unlock Your File").trim();
-    const prefillChatId = (params.get("chat_id") || "").trim();
+
+    const tg = window.Telegram && window.Telegram.WebApp ? window.Telegram.WebApp : null;
+    if (tg) tg.ready();
+    const tgUserId = tg?.initDataUnsafe?.user?.id ? Number(tg.initDataUnsafe.user.id) : 0;
 
     const titleEl = document.getElementById("fileTitle");
     const badgeEl = document.getElementById("fileCountBadge");
-    const pill1 = document.getElementById("pill1");
-    const pill2 = document.getElementById("pill2");
-    const chatInput = document.getElementById("chatIdInput");
     const adBtn = document.getElementById("adBtn");
-    const deliverBtn = document.getElementById("deliverBtn");
+    const claimBtn = document.getElementById("claimBtn");
+    const deepLinkBtn = document.getElementById("deepLinkBtn");
     const statusEl = document.getElementById("status");
-    const openBotBtn = document.getElementById("openBotBtn");
-    const idBotLink = document.getElementById("idBotLink");
 
     titleEl.textContent = fallbackName;
-    let verifiedChatId = null;
-
-    if (prefillChatId && /^\d+$/.test(prefillChatId)) {
-      chatInput.value = prefillChatId;
-    }
+    let botUsername = "";
+    let adDone = false;
 
     function normalizeApiBase(raw) {
       try {
@@ -212,11 +146,7 @@
           }
           titleEl.textContent = data.name || fallbackName;
           badgeEl.textContent = data.count > 1 ? `${data.count} Files Bundle` : "1 File Ready";
-          if (data.botUsername) {
-            openBotBtn.href = `https://t.me/${data.botUsername}`;
-            openBotBtn.textContent = `Open @${data.botUsername}`;
-            idBotLink.href = `https://t.me/${data.botUsername}`;
-          }
+          if (data.botUsername) botUsername = String(data.botUsername).replace(/^@/, "");
         })
         .catch(() => {});
     })();
@@ -230,20 +160,7 @@
       document.head.appendChild(s);
     })();
 
-    chatInput.addEventListener("input", () => {
-      verifiedChatId = null;
-      deliverBtn.disabled = true;
-      pill2.classList.remove("active");
-    });
-
     adBtn.addEventListener("click", async () => {
-      const chatId = Number(chatInput.value.trim());
-      if (!Number.isSafeInteger(chatId) || chatId <= 0) {
-        statusEl.className = "status err";
-        statusEl.textContent = "पहले सही Telegram Chat ID डालें।";
-        return;
-      }
-
       adBtn.disabled = true;
       statusEl.className = "status";
       statusEl.textContent = "Ad लोड हो रहा है...";
@@ -257,61 +174,61 @@
           return;
         }
         await sdkFn();
-        verifiedChatId = chatId;
-        deliverBtn.disabled = false;
-        pill1.classList.remove("active");
-        pill1.classList.add("done");
-        pill2.classList.add("active");
+        adDone = true;
+        claimBtn.disabled = false;
         statusEl.className = "status ok";
-        statusEl.textContent = "Ad पूरा हो गया! अब '2. Send File to Telegram' दबाएँ।";
+        statusEl.textContent = "Ad पूरा हो गया! अब '2. Get File in Telegram' दबाएँ।";
       } catch {
         adBtn.disabled = false;
         statusEl.className = "status err";
-        statusEl.textContent = "Ad पूरा नहीं हुआ। कृपया दोबारा कोशिश करें।";
+        statusEl.textContent = "Ad पूरा नहीं हुआ। दोबारा कोशिश करें।";
       }
     });
 
-    deliverBtn.addEventListener("click", async () => {
-      const chatId = Number(chatInput.value.trim());
-      if (!/^[a-f0-9]{32}$/.test(sig) || !apiBase) {
-        statusEl.className = "status err";
-        statusEl.textContent = "लिंक में sig या api parameter सही नहीं है।";
-        return;
-      }
-      if (!verifiedChatId || verifiedChatId !== chatId) {
-        deliverBtn.disabled = true;
-        statusEl.className = "status err";
-        statusEl.textContent = "इस Chat ID के लिए पहले Ad पूरा करें।";
-        return;
-      }
+    claimBtn.addEventListener("click", async () => {
+      if (!adDone || !/^[a-f0-9]{32}$/.test(sig)) return;
 
-      deliverBtn.disabled = true;
-      statusEl.className = "status";
-      statusEl.textContent = "Telegram पर फ़ाइल भेजी जा रही है...";
-
-      try {
-        const resp = await fetch(`${apiBase}/deliver`, {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ sig, chat_id: chatId })
-        });
-        const data = await resp.json();
-        if (resp.ok && data.ok) {
-          pill2.classList.remove("active");
-          pill2.classList.add("done");
-          statusEl.className = "status ok";
-          statusEl.textContent = `सफल! ${data.delivered} फ़ाइल आपके Telegram chat में भेज दी गई है।`;
-          openBotBtn.style.display = "block";
-        } else {
-          deliverBtn.disabled = false;
+      // Agar Telegram WebApp ke andar khula hai to seedha deliver karein
+      if (tgUserId > 0 && apiBase) {
+        claimBtn.disabled = true;
+        statusEl.className = "status";
+        statusEl.textContent = "Telegram में फ़ाइल भेजी जा रही है...";
+        try {
+          const resp = await fetch(`${apiBase}/deliver`, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ sig, chat_id: tgUserId })
+          });
+          const data = await resp.json();
+          if (resp.ok && data.ok) {
+            statusEl.className = "status ok";
+            statusEl.textContent = `सफल! ${data.delivered} फ़ाइल Telegram में भेज दी गई है।`;
+            return;
+          }
+          claimBtn.disabled = false;
           statusEl.className = "status err";
-          statusEl.textContent = `Error: ${data.error || "Delivery failed"}`;
+          statusEl.textContent = data.error || "Delivery failed";
+          return;
+        } catch {
+          claimBtn.disabled = false;
+          statusEl.className = "status err";
+          statusEl.textContent = "Network error — दोबारा कोशिश करें।";
+          return;
         }
-      } catch {
-        deliverBtn.disabled = false;
-        statusEl.className = "status err";
-        statusEl.textContent = "Network error — दोबारा कोशिश करें।";
       }
+
+      // External browser mein khula hai to Bot deep-link se bhejein
+      if (!botUsername) {
+        statusEl.className = "status err";
+        statusEl.textContent = "Bot username configure नहीं है।";
+        return;
+      }
+      const url = `https://t.me/${botUsername}?start=dl_${sig}`;
+      deepLinkBtn.href = url;
+      deepLinkBtn.style.display = "block";
+      statusEl.className = "status ok";
+      statusEl.textContent = "नीचे दिए बटन से Telegram खोलें — फ़ाइल अपने-आप आ जाएगी।";
+      window.location.href = url;
     });
   </script>
 </body>
