@@ -50,7 +50,7 @@ async function handleUpdate(update, env, workerOrigin) {
     if (text.startsWith("/start")) {
       await tgCall("sendMessage", {
         chat_id: chatId,
-        text: "यह बॉट केवल एडमिन द्वारा लिंक जनरेट करने के लिए है।"
+        text: "This bot is restricted to admin link generation."
       });
     }
     return;
@@ -78,7 +78,7 @@ async function handleUpdate(update, env, workerOrigin) {
     if (!msgId) {
       await tgCall("sendMessage", {
         chat_id: chatId,
-        text: "उपयोग: `/genlink <message_id> <github_pages_url>`"
+        text: "Usage: `/genlink <message_id> <github_pages_url>`"
       });
       return;
     }
@@ -103,7 +103,7 @@ async function handleUpdate(update, env, workerOrigin) {
     if (!startId || !endId || endId < startId || endId - startId > 50) {
       await tgCall("sendMessage", {
         chat_id: chatId,
-        text: "उपयोग: `/batch <start_id> <end_id> <github_pages_url>` (अधिकतम 51 मैसेज)"
+        text: "Usage: `/batch <start_id> <end_id> <github_pages_url>` (max 51 messages)"
       });
       return;
     }
