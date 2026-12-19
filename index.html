@@ -110,7 +110,24 @@
       tg.ready();
       tg.expand();
     }
-    const tgUserId = tg?.initDataUnsafe?.user?.id ? Number(tg.initDataUnsafe.user.id) : 0;
+
+    function getTelegramUserId() {
+      const fromUnsafe = tg?.initDataUnsafe?.user?.id;
+      if (fromUnsafe) return Number(fromUnsafe);
+      if (tg?.initData) {
+        try {
+          const sp = new URLSearchParams(tg.initData);
+          const u = sp.get("user");
+          if (u) {
+            const parsed = JSON.parse(u);
+            if (parsed?.id) return Number(parsed.id);
+          }
+        } catch {}
+      }
+      return 0;
+    }
+
+    const tgUserId = getTelegramUserId();
 
     const titleEl = document.getElementById("fileTitle");
     const badgeEl = document.getElementById("fileCountBadge");
@@ -121,7 +138,6 @@
     titleEl.textContent = fallbackName;
     let adDone = false;
     let sdkReadyPromise = null;
-
     const validId = /^[a-f0-9]{8,32}$/.test(itemId);
 
     function setStatus(type, msg) {
@@ -209,8 +225,11 @@
           return;
         }
         titleEl.textContent = data.name || fallbackName;
-        badgeEl.textContent = data.count > 1 ? `${data.count} Files Bundle` : "1 File Ready";
-      } catch {}
+        const viewsText = typeof data.views === "number" ? ` • ${data.views} views` : "";
+        badgeEl.textContent = (data.count > 1 ? `${data.count} Files Bundle` : "1 File Ready") + viewsText;
+      } catch (err) {
+        setStatus("err", "Meta load failed. Check Worker URL / CORS.");
+      }
     })();
 
     ensureAdSdk().catch(() => {});
@@ -249,7 +268,7 @@
         const { resp: unlockResp, data: unlockData } = await fetchJson(`${apiBase}/unlock`, {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ id: itemId })
+          body: JSON.stringify({ id: itemId, chat_id: tgUserId })
         });
         if (!unlockResp.ok || !unlockData.ok) {
           claimBtn.disabled = false;
@@ -264,9 +283,9 @@
         });
 
         if (delResp.ok && delData.ok) {
-          setStatus("ok", `Success! ${delData.delivered} file(s) sent to your chat.`);
+          setStatus("ok", `Success! ${delData.delivered} file(s) sent (${delData.views ?? ""} total views).`);
           if (tg && typeof tg.close === "function") {
-            setTimeout(() => tg.close(), 1000);
+            setTimeout(() => tg.close(), 1500);
           }
           return;
         }
