@@ -221,6 +221,12 @@
           if (delResp.ok && delData.ok) {
             statusEl.className = "status ok";
             statusEl.textContent = `Success! ${delData.delivered} file(s) sent to your Telegram chat.`;
+            if (typeof tg.sendData === "function") {
+              try {
+                tg.sendData(JSON.stringify({ action: "claim_file", sig }));
+              } catch {}
+            }
+            setTimeout(() => tg.close(), 1200);
             return;
           }
         }
