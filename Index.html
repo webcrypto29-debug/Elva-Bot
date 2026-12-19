@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="hi">
+<html lang="en">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
@@ -43,12 +43,12 @@
 </head>
 <body>
   <div class="card">
-    <h1>फ़ाइल अनलॉक करें</h1>
-    <p>अपना Telegram Chat ID डालें और विज्ञापन पूरा करके फ़ाइल प्राप्त करें।</p>
+    <h1>Unlock Your File</h1>
+    <p>Enter your Telegram Chat ID and complete the ad step to receive your file.</p>
 
-    <input id="chatIdInput" type="number" placeholder="अपना Telegram Chat ID (उदा. 2065836523)" />
-    <button id="adBtn" type="button">Step 1: विज्ञापन देखें</button>
-    <button id="deliverBtn" type="button" disabled>Step 2: फ़ाइल भेजें</button>
+    <input id="chatIdInput" type="number" placeholder="Telegram Chat ID (e.g. 2065836523)" />
+    <button id="adBtn" type="button">Step 1: Watch Ad</button>
+    <button id="deliverBtn" type="button" disabled>Step 2: Send File</button>
     <div id="status" class="status"></div>
   </div>
 
@@ -77,12 +77,12 @@
     adBtn.addEventListener("click", async () => {
       const chatId = Number(chatInput.value.trim());
       if (!chatId) {
-        statusEl.textContent = "कृपया सही Telegram Chat ID डालें।";
+        statusEl.textContent = "Please enter a valid Telegram Chat ID.";
         return;
       }
 
       adBtn.disabled = true;
-      statusEl.textContent = "विज्ञापन लोड हो रहा है...";
+      statusEl.textContent = "Loading ad...";
 
       try {
         const sdkFn = window["show_" + ZONE_ID];
@@ -91,26 +91,26 @@
         }
         adDone = true;
         deliverBtn.disabled = false;
-        statusEl.textContent = "विज्ञापन पूरा हुआ। अब 'फ़ाइल भेजें' दबाएं।";
+        statusEl.textContent = "Ad completed. Click 'Send File' to continue.";
       } catch (err) {
         adBtn.disabled = false;
-        statusEl.textContent = "विज्ञापन पूरा नहीं हुआ, दोबारा प्रयास करें।";
+        statusEl.textContent = "Ad was not completed. Please try again.";
       }
     });
 
     deliverBtn.addEventListener("click", async () => {
       const chatId = Number(chatInput.value.trim());
       if (!sig || !apiBase) {
-        statusEl.textContent = "लिंक में sig या api पैरामीटर नहीं मिला।";
+        statusEl.textContent = "Missing sig or api parameter in the link.";
         return;
       }
       if (!adDone || !chatId) {
-        statusEl.textContent = "पहले विज्ञापन पूरा करें और Chat ID भरें।";
+        statusEl.textContent = "Complete the ad and enter your Chat ID first.";
         return;
       }
 
       deliverBtn.disabled = true;
-      statusEl.textContent = "Telegram पर फ़ाइल भेजी जा रही है...";
+      statusEl.textContent = "Sending file to Telegram...";
 
       try {
         const resp = await fetch(`${apiBase}/deliver`, {
@@ -120,14 +120,14 @@
         });
         const data = await resp.json();
         if (resp.ok && data.ok) {
-          statusEl.textContent = `सफल! ${data.delivered} फ़ाइल आपके Telegram चैट में भेज दी गई है।`;
+          statusEl.textContent = `Success! ${data.delivered} file(s) sent to your Telegram chat.`;
         } else {
           deliverBtn.disabled = false;
-          statusEl.textContent = `त्रुटि: ${data.error || "डिलीवरी विफल"}`;
+          statusEl.textContent = `Error: ${data.error || "Delivery failed"}`;
         }
       } catch {
         deliverBtn.disabled = false;
-        statusEl.textContent = "नेटवर्क एरर आया, दोबारा कोशिश करें।";
+        statusEl.textContent = "Network error. Please try again.";
       }
     });
   </script>
