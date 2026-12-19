@@ -81,8 +81,7 @@ async function handleUpdate(update, env, workerOrigin) {
           return {
             deepLinkDelivery: await tgCall(env, "sendMessage", {
               chat_id: chatId,
-              text: `✅ *${result.title}* (${result.delivered} file) भेज दी गई है।`,
-              parse_mode: "Markdown"
+              text: `✅ ${result.title} (${result.delivered} file) भेज दी गई है।`
             })
           };
         }
@@ -98,9 +97,8 @@ async function handleUpdate(update, env, workerOrigin) {
         nonAdminStart: await tgCall(env, "sendMessage", {
           chat_id: chatId,
           text:
-            `आपकी Telegram Chat ID: \`${chatId}\`\n` +
-            `फ़ाइल अनलॉक करने के लिए gate link खोलें और ऊपर वाली ID डालें।`,
-          parse_mode: "Markdown"
+            `आपकी Telegram Chat ID: ${chatId}\n` +
+            `फ़ाइल अनलॉक करने के लिए gate link खोलें।`
         })
       };
     }
@@ -113,10 +111,9 @@ async function handleUpdate(update, env, workerOrigin) {
       startReply: await tgCall(env, "sendMessage", {
         chat_id: chatId,
         text:
-          "🤖 *Elva File Gate Bot (Admin)*\n\n" +
-          "नया Ad-Gate लिंक बनाने के लिए नीचे *Generate Link* दबाएँ या `/genlink` भेजें।\n" +
-          "फ़िर नाम दें → फ़ाइल/वीडियो/मैसेज भेजें → `/done` (या single फ़ाइल पर अपने-आप लिंक)।",
-        parse_mode: "Markdown",
+          "🤖 Elva File Gate Bot (Admin)\n\n" +
+          "नया Ad-Gate लिंक बनाने के लिए नीचे Generate Link दबाएँ या /genlink भेजें।\n" +
+          "फिर नाम दें → फ़ाइल/वीडियो/मैसेज भेजें → /done (या single फ़ाइल पर अपने-आप लिंक)।",
         reply_markup: {
           inline_keyboard: [
             [
@@ -149,11 +146,10 @@ async function handleUpdate(update, env, workerOrigin) {
       statsReply: await tgCall(env, "sendMessage", {
         chat_id: chatId,
         text:
-          `📊 *Stats*\n` +
+          `📊 Stats\n` +
           `• Links created: ${stats.linksCreated}\n` +
           `• Deliveries: ${stats.deliveries}\n` +
-          `• Unique users: ${stats.uniqueUsers}`,
-        parse_mode: "Markdown"
+          `• Unique users: ${stats.uniqueUsers}`
       })
     };
   }
@@ -176,9 +172,8 @@ async function handleUpdate(update, env, workerOrigin) {
         promptFiles: await tgCall(env, "sendMessage", {
           chat_id: chatId,
           text:
-            `✅ नाम सेव: *${escapeMd(cleanName)}*\n` +
-            `अब कोई भी फ़ाइल, वीडियो, डॉक्यूमेंट या मैसेज यहाँ भेजें/forward करें।`,
-          parse_mode: "Markdown"
+            `✅ नाम सेव: ${cleanName}\n` +
+            `अब कोई भी फ़ाइल, वीडियो, डॉक्यूमेंट या मैसेज यहाँ भेजें/forward करें।`
         })
       };
     }
@@ -193,9 +188,8 @@ async function handleUpdate(update, env, workerOrigin) {
       promptName: await tgCall(env, "sendMessage", {
         chat_id: chatId,
         text:
-          "📝 इस लिंक का *नाम* लिखकर भेजें (जैसे: `Notes PDF` या `Episode 01`):\n" +
-          "Cancel करने के लिए `/cancel` भेजें।",
-        parse_mode: "Markdown"
+          "📝 इस लिंक का नाम लिखकर भेजें (जैसे: Notes PDF या Episode 01):\n" +
+          "Cancel करने के लिए /cancel भेजें।"
       })
     };
   }
@@ -213,9 +207,8 @@ async function handleUpdate(update, env, workerOrigin) {
       batchStart: await tgCall(env, "sendMessage", {
         chat_id: chatId,
         text:
-          `📦 *Batch Mode:* ${escapeMd(customName)}\n` +
-          `एक-एक करके सारी फ़ाइलें/वीडियो भेजें, और आख़िर में */done* भेजें।`,
-        parse_mode: "Markdown"
+          `📦 Batch Mode: ${customName}\n` +
+          `एक-एक करके सारी फ़ाइलें/वीडियो भेजें, और आख़िर में /done भेजें।`
       })
     };
   }
@@ -231,7 +224,7 @@ async function handleUpdate(update, env, workerOrigin) {
       return {
         invalidName: await tgCall(env, "sendMessage", {
           chat_id: chatId,
-          text: "कृपया वैध नाम लिखें या `/cancel` भेजें।"
+          text: "कृपया वैध नाम लिखें या /cancel भेजें।"
         })
       };
     }
@@ -244,9 +237,8 @@ async function handleUpdate(update, env, workerOrigin) {
       nameSaved: await tgCall(env, "sendMessage", {
         chat_id: chatId,
         text:
-          `✅ नाम: *${escapeMd(session.name)}*\n` +
-          `अब फ़ाइल, वीडियो, फोटो, डॉक्यूमेंट या मैसेज यहाँ भेजें/forward करें।`,
-        parse_mode: "Markdown"
+          `✅ नाम: ${session.name}\n` +
+          `अब फ़ाइल, वीडियो, फोटो, डॉक्यूमेंट या मैसेज यहाँ भेजें/forward करें।`
       })
     };
   }
@@ -257,7 +249,7 @@ async function handleUpdate(update, env, workerOrigin) {
         return {
           emptyBatch: await tgCall(env, "sendMessage", {
             chat_id: chatId,
-            text: "अभी तक कोई फ़ाइल नहीं मिली। पहले कम से कम 1 फ़ाइल भेजें या `/cancel` करें।"
+            text: "अभी तक कोई फ़ाइल नहीं मिली। पहले कम से कम 1 फ़ाइल भेजें या /cancel करें।"
           })
         };
       }
@@ -284,8 +276,7 @@ async function handleUpdate(update, env, workerOrigin) {
     return {
       queued: await tgCall(env, "sendMessage", {
         chat_id: chatId,
-        text: `➕ Added (${session.ids.length} files). और भेजें या */done* लिखें।`,
-        parse_mode: "Markdown"
+        text: `➕ Added (${session.ids.length} files). और भेजें या /done लिखें।`
       })
     };
   }
@@ -313,8 +304,7 @@ async function handleCallback(cb, env) {
     return {
       cbGenlink: await tgCall(env, "sendMessage", {
         chat_id: chatId,
-        text: "📝 इस लिंक का *नाम* लिखकर भेजें (जैसे: `Notes PDF`):",
-        parse_mode: "Markdown"
+        text: "📝 इस लिंक का नाम लिखकर भेजें (जैसे: Notes PDF):"
       })
     };
   }
@@ -330,8 +320,7 @@ async function handleCallback(cb, env) {
     return {
       cbBatch: await tgCall(env, "sendMessage", {
         chat_id: chatId,
-        text: "📦 सारी फ़ाइलें भेजें और आख़िर में */done* लिखें।",
-        parse_mode: "Markdown"
+        text: "📦 सारी फ़ाइलें भेजें और आख़िर में /done लिखें।"
       })
     };
   }
@@ -342,11 +331,10 @@ async function handleCallback(cb, env) {
       cbStats: await tgCall(env, "sendMessage", {
         chat_id: chatId,
         text:
-          `📊 *Stats*\n` +
+          `📊 Stats\n` +
           `• Links created: ${stats.linksCreated}\n` +
           `• Deliveries: ${stats.deliveries}\n` +
-          `• Unique users: ${stats.uniqueUsers}`,
-        parse_mode: "Markdown"
+          `• Unique users: ${stats.uniqueUsers}`
       })
     };
   }
@@ -389,19 +377,18 @@ async function finalizeAdminLink(env, userId, chatId, workerOrigin, session) {
 
   const gateUrl = session.gateUrl || env.GATE_URL || workerOrigin;
   const gateLink = buildGateLink(gateUrl, workerOrigin, sig, payload.name);
-  const botUsername = env.BOT_USERNAME || FALLBACK_BOT_USERNAME;
+  const botUsername = String(env.BOT_USERNAME || FALLBACK_BOT_USERNAME).replace(/^@/, "");
   const tgDeepLink = `https://t.me/${botUsername}?start=dl_${sig}`;
 
   return {
     linkReady: await tgCall(env, "sendMessage", {
       chat_id: chatId,
       text:
-        `✅ *Link Ready*\n` +
-        `• Name: *${escapeMd(payload.name)}*\n` +
+        `✅ Link Ready\n` +
+        `• Name: ${payload.name}\n` +
         `• Files: ${payload.ids.length}\n\n` +
-        `🌐 *Ad Gate Link:*\n${gateLink}\n\n` +
-        `⚡ *Direct Bot Link:*\n${tgDeepLink}`,
-      parse_mode: "Markdown"
+        `🌐 Ad Gate Link:\n${gateLink}\n\n` +
+        `⚡ Direct Bot Link:\n${tgDeepLink}`
     })
   };
 }
@@ -423,7 +410,7 @@ async function handleMeta(url, env) {
     ok: true,
     name: parsed.name || "Protected File",
     count: Array.isArray(parsed.ids) ? parsed.ids.length : 1,
-    botUsername: env.BOT_USERNAME || FALLBACK_BOT_USERNAME
+    botUsername: String(env.BOT_USERNAME || FALLBACK_BOT_USERNAME).replace(/^@/, "")
   });
 }
 
@@ -587,10 +574,6 @@ async function tgCall(env, method, payload) {
     body: JSON.stringify(payload)
   });
   return resp.json();
-}
-
-function escapeMd(str) {
-  return String(str).replace(/[*_`[\]]/g, "\\$&");
 }
 
 function sleep(ms) {
