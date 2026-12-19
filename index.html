@@ -3,12 +3,25 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>File Unlock Gate</title>
+  <title>Unlock Your File</title>
   <style>
+    :root {
+      --bg: #0b1120;
+      --card: #131c31;
+      --input: #0b1120;
+      --border: #26344f;
+      --text: #f8fafc;
+      --muted: #94a3b8;
+      --accent: #3b82f6;
+      --accent-hover: #2563eb;
+      --ok: #22c55e;
+      --warn: #f59e0b;
+    }
+    * { box-sizing: border-box; }
     body {
       font-family: system-ui, -apple-system, sans-serif;
-      background: #0f172a;
-      color: #f8fafc;
+      background: radial-gradient(circle at top, #172554, var(--bg) 60%);
+      color: var(--text);
       display: flex;
       min-height: 100vh;
       align-items: center;
@@ -18,38 +31,133 @@
     }
     .card {
       width: 100%;
-      max-width: 420px;
-      background: #1e293b;
-      border-radius: 14px;
+      max-width: 430px;
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 18px;
       padding: 24px;
-      box-shadow: 0 12px 30px rgba(0,0,0,0.35);
+      box-shadow: 0 20px 50px rgba(0, 0, 0, 0.45);
     }
-    h1 { font-size: 20px; margin: 0 0 8px; }
-    p { color: #cbd5e1; font-size: 14px; line-height: 1.5; }
-    input, button {
-      width: 100%;
-      box-sizing: border-box;
+    .badge {
+      display: inline-block;
+      font-size: 12px;
+      font-weight: 600;
+      color: #93c5fd;
+      background: rgba(59, 130, 246, 0.15);
+      border: 1px solid rgba(59, 130, 246, 0.35);
+      padding: 4px 10px;
+      border-radius: 999px;
+      margin-bottom: 12px;
+    }
+    h1 { font-size: 21px; margin: 0 0 6px; word-break: break-word; }
+    .sub { color: var(--muted); font-size: 14px; margin: 0 0 18px; line-height: 1.45; }
+    .steps {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 8px;
+      margin-bottom: 14px;
+    }
+    .step-pill {
+      font-size: 12px;
+      padding: 8px 10px;
       border-radius: 10px;
-      border: 0;
-      padding: 12px 14px;
-      font-size: 15px;
-      margin-top: 10px;
+      background: var(--input);
+      border: 1px solid var(--border);
+      color: var(--muted);
+      text-align: center;
+      font-weight: 600;
     }
-    input { background: #0f172a; color: #fff; border: 1px solid #334155; }
-    button { background: #2563eb; color: #fff; font-weight: 600; cursor: pointer; }
-    button:disabled { opacity: 0.55; cursor: not-allowed; }
-    .status { margin-top: 14px; font-size: 13px; color: #93c5fd; min-height: 20px; }
+    .step-pill.active {
+      border-color: var(--accent);
+      color: #fff;
+    }
+    .step-pill.done {
+      border-color: rgba(34, 197, 94, 0.5);
+      color: #86efac;
+    }
+    label { display: block; font-size: 12px; color: var(--muted); margin-top: 8px; }
+    input, button, a.btn {
+      width: 100%;
+      border-radius: 12px;
+      border: 0;
+      padding: 13px 14px;
+      font-size: 15px;
+      margin-top: 8px;
+      text-decoration: none;
+      display: block;
+      text-align: center;
+    }
+    input {
+      background: var(--input);
+      color: var(--text);
+      border: 1px solid var(--border);
+      text-align: left;
+    }
+    button.primary {
+      background: var(--accent);
+      color: #fff;
+      font-weight: 700;
+      cursor: pointer;
+    }
+    button.primary:hover:not(:disabled) { background: var(--accent-hover); }
+    button.success {
+      background: var(--ok);
+      color: #052e16;
+      font-weight: 700;
+      cursor: pointer;
+    }
+    button:disabled { opacity: 0.45; cursor: not-allowed; }
+    .help {
+      margin-top: 10px;
+      font-size: 12px;
+      color: var(--muted);
+      display: flex;
+      justify-content: space-between;
+      gap: 8px;
+    }
+    .help a { color: #93c5fd; text-decoration: none; }
+    .status {
+      margin-top: 14px;
+      font-size: 13px;
+      line-height: 1.45;
+      color: #bfdbfe;
+      min-height: 22px;
+    }
+    .status.ok { color: #86efac; }
+    .status.err { color: #fca5a5; }
+    .tg-link {
+      margin-top: 10px;
+      background: rgba(59, 130, 246, 0.14);
+      border: 1px solid rgba(59, 130, 246, 0.35);
+      color: #dbeafe;
+      font-weight: 600;
+      font-size: 14px;
+    }
   </style>
 </head>
 <body>
   <div class="card">
-    <h1>Unlock Your File</h1>
-    <p>Enter your Telegram Chat ID and complete the ad step to receive your file.</p>
+    <div class="badge" id="fileCountBadge">Protected File</div>
+    <h1 id="fileTitle">Unlock Your File</h1>
+    <p class="sub">1. Step 1 में Ad पूरा देखें · 2. Step 2 में Telegram Chat ID डालकर फ़ाइल मँगवाएँ।</p>
 
-    <input id="chatIdInput" type="number" placeholder="Telegram Chat ID (e.g. 2065836523)" />
-    <button id="adBtn" type="button">Step 1: Watch Ad</button>
-    <button id="deliverBtn" type="button" disabled>Step 2: Send File</button>
+    <div class="steps">
+      <div class="step-pill active" id="pill1">Step 1: Watch Ad</div>
+      <div class="step-pill" id="pill2">Step 2: Get File</div>
+    </div>
+
+    <label for="chatIdInput">Telegram Chat ID</label>
+    <input id="chatIdInput" type="number" inputmode="numeric" placeholder="e.g. 2065836523" />
+    <div class="help">
+      <span>अपनी ID नहीं पता?</span>
+      <a id="idBotLink" href="https://t.me/userinfobot" target="_blank" rel="noopener">Bot में ID देखें</a>
+    </div>
+
+    <button id="adBtn" class="primary" type="button">1. Watch Ad to Unlock</button>
+    <button id="deliverBtn" class="success" type="button" disabled>2. Send File to Telegram</button>
+
     <div id="status" class="status"></div>
+    <a id="openBotBtn" class="btn tg-link" href="https://t.me/Elva728_bot" target="_blank" rel="noopener" style="display:none;">Open @Elva728_bot</a>
   </div>
 
   <script>
@@ -57,13 +165,21 @@
     const params = new URLSearchParams(window.location.search);
     const sig = (params.get("sig") || "").trim();
     const rawApi = (params.get("api") || "").trim();
+    const fallbackName = (params.get("name") || "Unlock Your File").trim();
     const prefillChatId = (params.get("chat_id") || "").trim();
 
+    const titleEl = document.getElementById("fileTitle");
+    const badgeEl = document.getElementById("fileCountBadge");
+    const pill1 = document.getElementById("pill1");
+    const pill2 = document.getElementById("pill2");
     const chatInput = document.getElementById("chatIdInput");
     const adBtn = document.getElementById("adBtn");
     const deliverBtn = document.getElementById("deliverBtn");
     const statusEl = document.getElementById("status");
+    const openBotBtn = document.getElementById("openBotBtn");
+    const idBotLink = document.getElementById("idBotLink");
 
+    titleEl.textContent = fallbackName;
     let verifiedChatId = null;
 
     if (prefillChatId && /^\d+$/.test(prefillChatId)) {
@@ -82,6 +198,29 @@
 
     const apiBase = normalizeApiBase(rawApi);
 
+    (function loadMeta() {
+      if (!/^[a-f0-9]{32}$/.test(sig) || !apiBase) return;
+      fetch(`${apiBase}/meta?sig=${encodeURIComponent(sig)}`)
+        .then((r) => r.json())
+        .then((data) => {
+          if (!data.ok) {
+            badgeEl.textContent = "Expired";
+            statusEl.className = "status err";
+            statusEl.textContent = data.error || "यह लिंक expire हो चुका है।";
+            adBtn.disabled = true;
+            return;
+          }
+          titleEl.textContent = data.name || fallbackName;
+          badgeEl.textContent = data.count > 1 ? `${data.count} Files Bundle` : "1 File Ready";
+          if (data.botUsername) {
+            openBotBtn.href = `https://t.me/${data.botUsername}`;
+            openBotBtn.textContent = `Open @${data.botUsername}`;
+            idBotLink.href = `https://t.me/${data.botUsername}`;
+          }
+        })
+        .catch(() => {});
+    })();
+
     (function loadMonetag() {
       const s = document.createElement("script");
       s.src = "https://libtl.com/sdk.js";
@@ -94,49 +233,61 @@
     chatInput.addEventListener("input", () => {
       verifiedChatId = null;
       deliverBtn.disabled = true;
+      pill2.classList.remove("active");
     });
 
     adBtn.addEventListener("click", async () => {
       const chatId = Number(chatInput.value.trim());
       if (!Number.isSafeInteger(chatId) || chatId <= 0) {
-        statusEl.textContent = "Please enter a valid Telegram Chat ID.";
+        statusEl.className = "status err";
+        statusEl.textContent = "पहले सही Telegram Chat ID डालें।";
         return;
       }
 
       adBtn.disabled = true;
-      statusEl.textContent = "Loading ad...";
+      statusEl.className = "status";
+      statusEl.textContent = "Ad लोड हो रहा है...";
 
       try {
         const sdkFn = window["show_" + ZONE_ID];
         if (typeof sdkFn !== "function") {
           adBtn.disabled = false;
-          statusEl.textContent = "Ad SDK not ready yet. Disable ad-blocker or retry.";
+          statusEl.className = "status err";
+          statusEl.textContent = "Ad SDK तैयार नहीं है — ad-blocker बंद करें या दोबारा कोशिश करें।";
           return;
         }
         await sdkFn();
         verifiedChatId = chatId;
         deliverBtn.disabled = false;
-        statusEl.textContent = "Ad completed. Click 'Send File' to continue.";
+        pill1.classList.remove("active");
+        pill1.classList.add("done");
+        pill2.classList.add("active");
+        statusEl.className = "status ok";
+        statusEl.textContent = "Ad पूरा हो गया! अब '2. Send File to Telegram' दबाएँ।";
       } catch {
         adBtn.disabled = false;
-        statusEl.textContent = "Ad was not completed. Please try again.";
+        statusEl.className = "status err";
+        statusEl.textContent = "Ad पूरा नहीं हुआ। कृपया दोबारा कोशिश करें।";
       }
     });
 
     deliverBtn.addEventListener("click", async () => {
       const chatId = Number(chatInput.value.trim());
       if (!/^[a-f0-9]{32}$/.test(sig) || !apiBase) {
-        statusEl.textContent = "Missing or invalid sig/api parameter in the link.";
+        statusEl.className = "status err";
+        statusEl.textContent = "लिंक में sig या api parameter सही नहीं है।";
         return;
       }
       if (!verifiedChatId || verifiedChatId !== chatId) {
         deliverBtn.disabled = true;
-        statusEl.textContent = "Complete the ad for this Chat ID first.";
+        statusEl.className = "status err";
+        statusEl.textContent = "इस Chat ID के लिए पहले Ad पूरा करें।";
         return;
       }
 
       deliverBtn.disabled = true;
-      statusEl.textContent = "Sending file to Telegram...";
+      statusEl.className = "status";
+      statusEl.textContent = "Telegram पर फ़ाइल भेजी जा रही है...";
 
       try {
         const resp = await fetch(`${apiBase}/deliver`, {
@@ -146,14 +297,20 @@
         });
         const data = await resp.json();
         if (resp.ok && data.ok) {
-          statusEl.textContent = `Success! ${data.delivered} file(s) sent to your Telegram chat.`;
+          pill2.classList.remove("active");
+          pill2.classList.add("done");
+          statusEl.className = "status ok";
+          statusEl.textContent = `सफल! ${data.delivered} फ़ाइल आपके Telegram chat में भेज दी गई है।`;
+          openBotBtn.style.display = "block";
         } else {
           deliverBtn.disabled = false;
+          statusEl.className = "status err";
           statusEl.textContent = `Error: ${data.error || "Delivery failed"}`;
         }
       } catch {
         deliverBtn.disabled = false;
-        statusEl.textContent = "Network error. Please try again.";
+        statusEl.className = "status err";
+        statusEl.textContent = "Network error — दोबारा कोशिश करें।";
       }
     });
   </script>
