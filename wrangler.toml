@@ -9,5 +9,6 @@ id = "5322e5572b074b89b3ce14a4af69aae0"
 [vars]
 ADMIN_ID = "2065836523"
 DB_CHANNEL_ID = "-1005943539048"
+BOT_USERNAME = "Elva728_bot"
 GATE_URL = "https://webcrypto29-debug.github.io/Elva-Bot/"
 REQUIRE_SERVER_AD_PROOF = "false"
