@@ -89,11 +89,11 @@
   <div class="card">
     <div class="badge" id="fileCountBadge">Protected File</div>
     <h1 id="fileTitle">Unlock Your File</h1>
-    <p class="sub">Ad पूरा देखें और तुरंत Telegram में फ़ाइल पाएँ।</p>
+    <p class="sub">Complete the ad below to unlock and receive your file in Telegram.</p>
 
     <button id="adBtn" class="primary" type="button">1. Watch Ad to Unlock</button>
     <button id="claimBtn" class="success" type="button" disabled>2. Get File in Telegram</button>
-    <a id="deepLinkBtn" class="btn success" href="#" style="display:none;">Open Bot &amp; Receive File</a>
+    <a id="deepLinkBtn" class="btn success" href="#" style="display:none;">Open Bot & Get File</a>
 
     <div id="status" class="status"></div>
   </div>
@@ -140,7 +140,7 @@
           if (!data.ok) {
             badgeEl.textContent = "Expired";
             statusEl.className = "status err";
-            statusEl.textContent = data.error || "यह लिंक expire हो चुका है।";
+            statusEl.textContent = data.error || "This link has expired.";
             adBtn.disabled = true;
             return;
           }
@@ -163,36 +163,35 @@
     adBtn.addEventListener("click", async () => {
       adBtn.disabled = true;
       statusEl.className = "status";
-      statusEl.textContent = "Ad लोड हो रहा है...";
+      statusEl.textContent = "Loading ad...";
 
       try {
         const sdkFn = window["show_" + ZONE_ID];
         if (typeof sdkFn !== "function") {
           adBtn.disabled = false;
           statusEl.className = "status err";
-          statusEl.textContent = "Ad SDK तैयार नहीं है — ad-blocker बंद करें या दोबारा कोशिश करें।";
+          statusEl.textContent = "Ad SDK not ready. Please disable ad-blocker or retry.";
           return;
         }
         await sdkFn();
         adDone = true;
         claimBtn.disabled = false;
         statusEl.className = "status ok";
-        statusEl.textContent = "Ad पूरा हो गया! अब '2. Get File in Telegram' दबाएँ।";
+        statusEl.textContent = "Ad completed! Now tap '2. Get File in Telegram'.";
       } catch {
         adBtn.disabled = false;
         statusEl.className = "status err";
-        statusEl.textContent = "Ad पूरा नहीं हुआ। दोबारा कोशिश करें।";
+        statusEl.textContent = "Ad was not completed. Please try again.";
       }
     });
 
     claimBtn.addEventListener("click", async () => {
       if (!adDone || !/^[a-f0-9]{32}$/.test(sig)) return;
 
-      // Agar Telegram WebApp ke andar khula hai to seedha deliver karein
       if (tgUserId > 0 && apiBase) {
         claimBtn.disabled = true;
         statusEl.className = "status";
-        statusEl.textContent = "Telegram में फ़ाइल भेजी जा रही है...";
+        statusEl.textContent = "Delivering file to Telegram...";
         try {
           const resp = await fetch(`${apiBase}/deliver`, {
             method: "POST",
@@ -202,7 +201,7 @@
           const data = await resp.json();
           if (resp.ok && data.ok) {
             statusEl.className = "status ok";
-            statusEl.textContent = `सफल! ${data.delivered} फ़ाइल Telegram में भेज दी गई है।`;
+            statusEl.textContent = `Success! ${data.delivered} file(s) sent to your Telegram chat.`;
             return;
           }
           claimBtn.disabled = false;
@@ -212,22 +211,21 @@
         } catch {
           claimBtn.disabled = false;
           statusEl.className = "status err";
-          statusEl.textContent = "Network error — दोबारा कोशिश करें।";
+          statusEl.textContent = "Network error. Please try again.";
           return;
         }
       }
 
-      // External browser mein khula hai to Bot deep-link se bhejein
       if (!botUsername) {
         statusEl.className = "status err";
-        statusEl.textContent = "Bot username configure नहीं है।";
+        statusEl.textContent = "Bot username is not configured.";
         return;
       }
       const url = `https://t.me/${botUsername}?start=dl_${sig}`;
       deepLinkBtn.href = url;
       deepLinkBtn.style.display = "block";
       statusEl.className = "status ok";
-      statusEl.textContent = "नीचे दिए बटन से Telegram खोलें — फ़ाइल अपने-आप आ जाएगी।";
+      statusEl.textContent = "Tap below to open Telegram and receive your file automatically.";
       window.location.href = url;
     });
   </script>
