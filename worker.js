@@ -2,7 +2,6 @@ const FALLBACK_BOT_TOKEN = "9208515883:AAG-M7PZtoLbh9D8J_lhRB2szQGPcCh1DaU";
 const FALLBACK_ADMIN_ID = 2065836523;
 const FALLBACK_DB_CHANNEL_ID = -1005943539048;
 const FALLBACK_BOT_USERNAME = "Elva728_bot";
-const FALLBACK_MINI_APP_SHORT_NAME = "";
 const FALLBACK_GATE_URL = "https://webcrypto29-debug.github.io/Elva-Bot/";
 
 const CORS_HEADERS = {
@@ -117,14 +116,14 @@ async function handleUpdate(update, env, workerOrigin) {
         }
         const parsed = JSON.parse(raw);
         const views = Number((env.STATS_KV && (await env.STATS_KV.get(`views:${id}`))) || 0);
-        const gateLink = buildShortGateLink(parsed.gateUrl || gateBase, id);
+        const gateLink = buildGateLink(parsed.gateUrl || gateBase, id, chatId);
         return {
           gatePrompt: await tgCall(env, "sendMessage", {
             chat_id: chatId,
-            text: `File: ${parsed.name || "Protected File"}\nViews: ${views}\n\nTap below to watch the ad and unlock inside Telegram.`,
-            reply_markup: {
-              inline_keyboard: [[{ text: "Unlock & Get File", web_app: { url: gateLink } }]]
-            }
+            text:
+              `File: ${parsed.name || "Protected File"}\n` +
+              `Views: ${views}\n\n` +
+              `Open link, watch ad, then tap Get File:\n${gateLink}`
           })
         };
       }
@@ -288,13 +287,11 @@ async function storeMessageInDbChannel(env, fromChatId, messageId) {
   return { ok: false, error: res.description || "copyMessage failed" };
 }
 
-function buildBotShareLink(env, id) {
-  const botUsername = String(env.BOT_USERNAME || FALLBACK_BOT_USERNAME).replace(/^@/, "");
-  const shortName = String(env.MINI_APP_SHORT_NAME || FALLBACK_MINI_APP_SHORT_NAME).trim().replace(/^\/+/, "");
-  if (shortName) {
-    return `https://t.me/${botUsername}/${shortName}?startapp=${encodeURIComponent(id)}`;
-  }
-  return `https://t.me/${botUsername}?start=dl_${encodeURIComponent(id)}`;
+function buildGateLink(gateUrl, id, chatId) {
+  const base = (gateUrl || FALLBACK_GATE_URL).replace(/\/+$/, "");
+  const sep = base.includes("?") ? "&" : "?";
+  const uidPart = chatId ? `&uid=${encodeURIComponent(String(chatId))}` : "";
+  return `${base}${sep}id=${encodeURIComponent(id)}${uidPart}`;
 }
 
 async function finalizeAdminLink(env, userId, chatId, workerOrigin, session) {
@@ -309,8 +306,7 @@ async function finalizeAdminLink(env, userId, chatId, workerOrigin, session) {
   const id = await createShortPayloadId(env, payload);
   await clearAdminSession(env, userId);
 
-  const shareLink = buildBotShareLink(env, id);
-  const shortGateLink = buildShortGateLink(gateUrl, id);
+  const shareGateLink = buildGateLink(gateUrl, id, 0);
 
   return {
     linkReady: await tgCall(env, "sendMessage", {
@@ -319,10 +315,7 @@ async function finalizeAdminLink(env, userId, chatId, workerOrigin, session) {
         `Link Ready (ID: ${id})\n` +
         `Name: ${payload.name}\n` +
         `Files: ${payload.items.length}\n\n` +
-        `Share Link (Inside Telegram):\n${shareLink}`,
-      reply_markup: {
-        inline_keyboard: [[{ text: "Open Mini App Gate", web_app: { url: shortGateLink } }]]
-      }
+        `Share Link:\n${shareGateLink}`
     })
   };
 }
@@ -470,12 +463,6 @@ async function deliverToChat(env, id, userChatId) {
   }
 
   return { ok: true, title, delivered };
-}
-
-function buildShortGateLink(gateUrl, id) {
-  const base = (gateUrl || FALLBACK_GATE_URL).replace(/\/+$/, "");
-  const sep = base.includes("?") ? "&" : "?";
-  return `${base}${sep}id=${encodeURIComponent(id)}`;
 }
 
 async function createShortPayloadId(env, payload) {
