@@ -106,7 +106,7 @@ async function handleUpdate(update, env, workerOrigin) {
         return {
           gatePrompt: await tgCall(env, "sendMessage", {
             chat_id: chatId,
-            text: `File: ${parsed.name || "Protected File"}\n\nTap below to unlock & get your file inside Telegram.`,
+            text: `File: ${parsed.name || "Protected File"}\n\nTap below to watch the ad and unlock inside Telegram.`,
             reply_markup: {
               inline_keyboard: [[{ text: "Unlock & Get File", web_app: { url: gateLink } }]]
             }
@@ -126,7 +126,7 @@ async function handleUpdate(update, env, workerOrigin) {
           return {
             notUnlocked: await tgCall(env, "sendMessage", {
               chat_id: chatId,
-              text: "Complete the ad first to unlock.",
+              text: "Complete the ad step first to unlock your file.",
               reply_markup: {
                 inline_keyboard: [[{ text: "Unlock & Get File", web_app: { url: gateLink } }]]
               }
@@ -156,7 +156,7 @@ async function handleUpdate(update, env, workerOrigin) {
       return {
         nonAdminStart: await tgCall(env, "sendMessage", {
           chat_id: chatId,
-          text: "Welcome to Elva File Bot. Open your gate link to unlock files."
+          text: "Welcome to Elva File Bot. Open your official gate link to unlock files."
         })
       };
     }
@@ -170,7 +170,7 @@ async function handleUpdate(update, env, workerOrigin) {
         chat_id: chatId,
         text:
           "Elva File Gate Bot (Admin)\n\n" +
-          "1. Generate Link (/genlink) or Batch Mode (/batch)\n" +
+          "1. /genlink (single) or /batch (multiple)\n" +
           "2. Enter a name\n" +
           "3. Send file(s) — short link ready",
         reply_markup: {
@@ -243,7 +243,7 @@ async function handleUpdate(update, env, workerOrigin) {
     return {
       batchStart: await tgCall(env, "sendMessage", {
         chat_id: chatId,
-        text: `Batch Mode: ${customName}\nSend all files (e.g. 3 files), then send /done.`
+        text: `Batch Mode: ${customName}\nSend all files, then send /done.`
       })
     };
   }
@@ -530,7 +530,7 @@ async function deliverToChat(env, id, userChatId) {
 function buildShortGateLink(gateUrl, id) {
   const base = (gateUrl || FALLBACK_GATE_URL).replace(/\/+$/, "");
   const sep = base.includes("?") ? "&" : "?";
-  return `${base}/${sep === "?" ? "" : ""}${sep}id=${encodeURIComponent(id)}`.replace("/?id=", "/?id=");
+  return `${base}${sep}id=${encodeURIComponent(id)}`;
 }
 
 async function createShortPayloadId(env, payload) {
