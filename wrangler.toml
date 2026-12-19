@@ -1,7 +1,7 @@
-name = "telegram-file-gate"
-main = "worker.js"
-compatibility_date = "2026-01-01"
+name = "elva-bot"
+main = "src/index.js"
+compatibility_date = "2025-01-01"
 
 [[kv_namespaces]]
 binding = "STATS_KV"
-id = "YOUR_KV_NAMESPACE_ID"
+id = "5322e5572b074b89b3ce14a4af69aae0"
