@@ -55,15 +55,32 @@
   <script>
     const ZONE_ID = "12525707";
     const params = new URLSearchParams(window.location.search);
-    const sig = params.get("sig") || "";
-    const apiBase = params.get("api") || "";
+    const sig = (params.get("sig") || "").trim();
+    const rawApi = (params.get("api") || "").trim();
+    const prefillChatId = (params.get("chat_id") || "").trim();
 
     const chatInput = document.getElementById("chatIdInput");
     const adBtn = document.getElementById("adBtn");
     const deliverBtn = document.getElementById("deliverBtn");
     const statusEl = document.getElementById("status");
 
-    let adDone = false;
+    let verifiedChatId = null;
+
+    if (prefillChatId && /^\d+$/.test(prefillChatId)) {
+      chatInput.value = prefillChatId;
+    }
+
+    function normalizeApiBase(raw) {
+      try {
+        const parsed = new URL(raw);
+        if (parsed.protocol !== "https:" && parsed.protocol !== "http:") return "";
+        return parsed.origin + parsed.pathname.replace(/\/+$/, "");
+      } catch {
+        return "";
+      }
+    }
+
+    const apiBase = normalizeApiBase(rawApi);
 
     (function loadMonetag() {
       const s = document.createElement("script");
@@ -74,9 +91,14 @@
       document.head.appendChild(s);
     })();
 
+    chatInput.addEventListener("input", () => {
+      verifiedChatId = null;
+      deliverBtn.disabled = true;
+    });
+
     adBtn.addEventListener("click", async () => {
       const chatId = Number(chatInput.value.trim());
-      if (!chatId) {
+      if (!Number.isSafeInteger(chatId) || chatId <= 0) {
         statusEl.textContent = "Please enter a valid Telegram Chat ID.";
         return;
       }
@@ -86,13 +108,16 @@
 
       try {
         const sdkFn = window["show_" + ZONE_ID];
-        if (typeof sdkFn === "function") {
-          await sdkFn();
+        if (typeof sdkFn !== "function") {
+          adBtn.disabled = false;
+          statusEl.textContent = "Ad SDK not ready yet. Disable ad-blocker or retry.";
+          return;
         }
-        adDone = true;
+        await sdkFn();
+        verifiedChatId = chatId;
         deliverBtn.disabled = false;
         statusEl.textContent = "Ad completed. Click 'Send File' to continue.";
-      } catch (err) {
+      } catch {
         adBtn.disabled = false;
         statusEl.textContent = "Ad was not completed. Please try again.";
       }
@@ -100,12 +125,13 @@
 
     deliverBtn.addEventListener("click", async () => {
       const chatId = Number(chatInput.value.trim());
-      if (!sig || !apiBase) {
-        statusEl.textContent = "Missing sig or api parameter in the link.";
+      if (!/^[a-f0-9]{32}$/.test(sig) || !apiBase) {
+        statusEl.textContent = "Missing or invalid sig/api parameter in the link.";
         return;
       }
-      if (!adDone || !chatId) {
-        statusEl.textContent = "Complete the ad and enter your Chat ID first.";
+      if (!verifiedChatId || verifiedChatId !== chatId) {
+        deliverBtn.disabled = true;
+        statusEl.textContent = "Complete the ad for this Chat ID first.";
         return;
       }
 
@@ -116,7 +142,7 @@
         const resp = await fetch(`${apiBase}/deliver`, {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ sig, chat_id: chatId, ad_verified: true })
+          body: JSON.stringify({ sig, chat_id: chatId })
         });
         const data = await resp.json();
         if (resp.ok && data.ok) {
