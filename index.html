@@ -101,13 +101,21 @@
   <script>
     const ZONE_ID = "12525707";
     const FALLBACK_BOT = "Elva728_bot";
+    // Apna Worker URL yahan daalo (URL mein ?api= na ho to bhi kaam karega)
+    const DEFAULT_API = "https://YOUR-WORKER.workers.dev";
+    const ALLOWED_API_HOSTS = new Set([]);
+
     const params = new URLSearchParams(window.location.search);
-    const sig = (params.get("sig") || "").trim();
-    const rawApi = (params.get("api") || "").trim();
+    const itemId = (params.get("id") || params.get("sig") || "").trim();
+    const rawApi = (params.get("api") || DEFAULT_API).trim();
     const fallbackName = (params.get("name") || "Unlock Your File").trim();
 
     const tg = window.Telegram && window.Telegram.WebApp ? window.Telegram.WebApp : null;
-    if (tg) tg.ready();
+    if (tg) {
+      tg.ready();
+      tg.expand();
+    }
+    const initData = tg?.initData || "";
     const tgUserId = tg?.initDataUnsafe?.user?.id ? Number(tg.initDataUnsafe.user.id) : 0;
 
     const titleEl = document.getElementById("fileTitle");
@@ -120,127 +128,178 @@
     titleEl.textContent = fallbackName;
     let botUsername = FALLBACK_BOT;
     let adDone = false;
+    let sdkReadyPromise = null;
+
+    const validId = /^[a-f0-9]{8,32}$/.test(itemId);
+
+    function setStatus(type, msg) {
+      statusEl.className = type ? `status ${type}` : "status";
+      statusEl.textContent = msg;
+    }
 
     function normalizeApiBase(raw) {
       try {
         const parsed = new URL(raw);
         if (parsed.protocol !== "https:" && parsed.protocol !== "http:") return "";
+        if (ALLOWED_API_HOSTS.size > 0 && !ALLOWED_API_HOSTS.has(parsed.host)) return "";
         return parsed.origin + parsed.pathname.replace(/\/+$/, "");
       } catch {
         return "";
       }
     }
 
+    async function fetchJson(url, options) {
+      const resp = await fetch(url, options);
+      const text = await resp.text();
+      let data = {};
+      try {
+        data = text ? JSON.parse(text) : {};
+      } catch {
+        data = { ok: false, error: `Unexpected response (${resp.status}).` };
+      }
+      return { resp, data };
+    }
+
     const apiBase = normalizeApiBase(rawApi);
 
-    (function loadMeta() {
-      if (!/^[a-f0-9]{32}$/.test(sig) || !apiBase) return;
-      fetch(`${apiBase}/meta?sig=${encodeURIComponent(sig)}`)
-        .then((r) => r.json())
-        .then((data) => {
-          if (!data.ok) {
-            badgeEl.textContent = "Expired";
-            statusEl.className = "status err";
-            statusEl.textContent = data.error || "This link has expired.";
-            adBtn.disabled = true;
-            return;
+    if (!validId || !apiBase) {
+      adBtn.disabled = true;
+      setStatus("err", "Invalid or missing link ID.");
+    }
+
+    function ensureAdSdk(timeoutMs = 8000) {
+      const fnName = "show_" + ZONE_ID;
+      if (typeof window[fnName] === "function") {
+        return Promise.resolve(window[fnName]);
+      }
+      if (sdkReadyPromise) return sdkReadyPromise;
+
+      sdkReadyPromise = new Promise((resolve, reject) => {
+        let script = document.querySelector(`script[data-zone="${ZONE_ID}"]`);
+        if (!script) {
+          script = document.createElement("script");
+          script.src = "https://libtl.com/sdk.js";
+          script.dataset.zone = ZONE_ID;
+          script.dataset.sdk = fnName;
+          script.async = true;
+          document.head.appendChild(script);
+        }
+
+        const start = Date.now();
+        const timer = setInterval(() => {
+          if (typeof window[fnName] === "function") {
+            clearInterval(timer);
+            resolve(window[fnName]);
+          } else if (Date.now() - start > timeoutMs) {
+            clearInterval(timer);
+            sdkReadyPromise = null;
+            reject(new Error("Ad SDK timeout"));
           }
-          titleEl.textContent = data.name || fallbackName;
-          badgeEl.textContent = data.count > 1 ? `${data.count} Files Bundle` : "1 File Ready";
-          if (data.botUsername) botUsername = String(data.botUsername).replace(/^@/, "");
-        })
-        .catch(() => {});
+        }, 150);
+
+        script.addEventListener("error", () => {
+          clearInterval(timer);
+          sdkReadyPromise = null;
+          reject(new Error("Ad SDK load failed"));
+        }, { once: true });
+      });
+
+      return sdkReadyPromise;
+    }
+
+    (async function loadMeta() {
+      if (!validId || !apiBase) return;
+      try {
+        const { resp, data } = await fetchJson(`${apiBase}/meta?id=${encodeURIComponent(itemId)}`);
+        if (!resp.ok || !data.ok) {
+          badgeEl.textContent = "Expired";
+          setStatus("err", data.error || "This link has expired.");
+          adBtn.disabled = true;
+          return;
+        }
+        titleEl.textContent = data.name || fallbackName;
+        badgeEl.textContent = data.count > 1 ? `${data.count} Files Bundle` : "1 File Ready";
+        if (data.botUsername) botUsername = String(data.botUsername).replace(/^@/, "");
+      } catch {
+        // Keep fallback metadata
+      }
     })();
 
-    (function loadMonetag() {
-      const s = document.createElement("script");
-      s.src = "https://libtl.com/sdk.js";
-      s.dataset.zone = ZONE_ID;
-      s.dataset.sdk = "show_" + ZONE_ID;
-      s.async = true;
-      document.head.appendChild(s);
-    })();
+    ensureAdSdk().catch(() => {});
+
+    function openTelegramTarget(botUrl) {
+      deepLinkBtn.href = botUrl;
+      deepLinkBtn.style.display = "block";
+      setStatus("ok", "Unlocked! Opening Telegram...");
+      if (tg && typeof tg.openTelegramLink === "function") {
+        tg.openTelegramLink(botUrl);
+      } else {
+        window.location.href = botUrl;
+      }
+    }
 
     adBtn.addEventListener("click", async () => {
       adBtn.disabled = true;
-      statusEl.className = "status";
-      statusEl.textContent = "Loading ad...";
+      setStatus("", "Loading ad...");
 
       try {
-        const sdkFn = window["show_" + ZONE_ID];
-        if (typeof sdkFn !== "function") {
-          adBtn.disabled = false;
-          statusEl.className = "status err";
-          statusEl.textContent = "Ad SDK not ready. Please disable ad-blocker or retry.";
-          return;
-        }
+        const sdkFn = await ensureAdSdk();
         await sdkFn();
         adDone = true;
         claimBtn.disabled = false;
-        statusEl.className = "status ok";
-        statusEl.textContent = "Ad completed! Now tap '2. Get File in Telegram'.";
+        setStatus("ok", "Ad completed! Now tap '2. Get File in Telegram'.");
       } catch {
         adBtn.disabled = false;
-        statusEl.className = "status err";
-        statusEl.textContent = "Ad was not completed. Please try again.";
+        setStatus("err", "Ad was not ready or not completed. Disable ad-blocker and retry.");
       }
     });
 
     claimBtn.addEventListener("click", async () => {
-      if (!adDone || !/^[a-f0-9]{32}$/.test(sig) || !apiBase) {
-        statusEl.className = "status err";
-        statusEl.textContent = "Invalid gate parameters.";
+      if (!adDone || !validId || !apiBase) {
+        setStatus("err", "Complete the ad first.");
         return;
       }
 
       claimBtn.disabled = true;
-      statusEl.className = "status";
-      statusEl.textContent = "Unlocking your file...";
+      setStatus("", "Unlocking your file...");
 
       try {
-        const unlockResp = await fetch(`${apiBase}/unlock`, {
+        const { resp: unlockResp, data: unlockData } = await fetchJson(`${apiBase}/unlock`, {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ sig })
+          body: JSON.stringify({ id: itemId, sig: itemId, initData })
         });
-        const unlockData = await unlockResp.json();
         if (!unlockResp.ok || !unlockData.ok) {
           claimBtn.disabled = false;
-          statusEl.className = "status err";
-          statusEl.textContent = unlockData.error || "Could not unlock link.";
+          setStatus("err", unlockData.error || "Could not unlock link.");
           return;
         }
 
         if (tgUserId > 0) {
-          const delResp = await fetch(`${apiBase}/deliver`, {
+          const { resp: delResp, data: delData } = await fetchJson(`${apiBase}/deliver`, {
             method: "POST",
             headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ sig, chat_id: tgUserId })
+            body: JSON.stringify({ id: itemId, sig: itemId, chat_id: tgUserId, initData })
           });
-          const delData = await delResp.json();
           if (delResp.ok && delData.ok) {
-            statusEl.className = "status ok";
-            statusEl.textContent = `Success! ${delData.delivered} file(s) sent to your Telegram chat.`;
-            if (typeof tg.sendData === "function") {
+            setStatus("ok", `Success! ${delData.delivered} file(s) sent. Returning to Telegram...`);
+            if (tg && typeof tg.sendData === "function") {
               try {
-                tg.sendData(JSON.stringify({ action: "claim_file", sig }));
+                tg.sendData(JSON.stringify({ action: "claim_file", id: itemId, sig: itemId }));
               } catch {}
             }
-            setTimeout(() => tg.close(), 1200);
+            if (tg && typeof tg.close === "function") {
+              setTimeout(() => tg.close(), 900);
+            }
             return;
           }
         }
 
-        const botUrl = unlockData.botUrl || `https://t.me/${botUsername}?start=unlock_${sig}`;
-        deepLinkBtn.href = botUrl;
-        deepLinkBtn.style.display = "block";
-        statusEl.className = "status ok";
-        statusEl.textContent = "Unlocked! Redirecting to Telegram...";
-        window.location.href = botUrl;
+        const botUrl = unlockData.botUrl || `https://t.me/${botUsername}?start=unlock_${itemId}`;
+        openTelegramTarget(botUrl);
       } catch {
         claimBtn.disabled = false;
-        statusEl.className = "status err";
-        statusEl.textContent = "Network error. Please try again.";
+        setStatus("err", "Network error. Please try again.");
       }
     });
   </script>
