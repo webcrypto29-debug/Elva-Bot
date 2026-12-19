@@ -1,5 +1,5 @@
 name = "elva-bot"
-main = "src/index.js"
+main = "worker.js"
 compatibility_date = "2025-01-01"
 
 [[kv_namespaces]]
