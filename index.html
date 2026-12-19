@@ -50,21 +50,13 @@
     }
     h1 { font-size: 21px; margin: 0 0 6px; word-break: break-word; }
     .sub { color: var(--muted); font-size: 14px; margin: 0 0 18px; line-height: 1.45; }
-    button, input {
+    button {
       width: 100%;
       border-radius: 12px;
-      padding: 13px 15px;
+      border: 0;
+      padding: 14px 16px;
       font-size: 15px;
       margin-top: 10px;
-    }
-    input {
-      background: #0b1120;
-      border: 1px solid var(--border);
-      color: var(--text);
-      outline: none;
-    }
-    button {
-      border: 0;
       text-align: center;
       font-weight: 700;
     }
@@ -90,7 +82,6 @@
     }
     .status.ok { color: #86efac; }
     .status.err { color: #fca5a5; }
-    .hidden { display: none; }
   </style>
 </head>
 <body>
@@ -98,10 +89,6 @@
     <div class="badge" id="fileCountBadge">Protected File</div>
     <h1 id="fileTitle">Unlock Your File</h1>
     <p class="sub">Complete the ad below to receive your file directly in Telegram.</p>
-
-    <div id="uidBox" class="hidden">
-      <input id="uidInput" type="number" placeholder="Enter your Telegram numeric ID (if opened in browser)" />
-    </div>
 
     <button id="adBtn" class="primary" type="button">1. Watch Ad to Unlock</button>
     <button id="claimBtn" class="success" type="button" disabled>2. Get File</button>
@@ -112,6 +99,7 @@
   <script>
     const ZONE_ID = "12525707";
     const DEFAULT_API = "https://elva-bot2.jsbdndnnd15.workers.dev";
+    const BOT_USERNAME = "Elva728_bot";
 
     const params = new URLSearchParams(window.location.search);
     const itemId = (params.get("id") || params.get("sig") || "").trim();
@@ -143,17 +131,11 @@
 
     const titleEl = document.getElementById("fileTitle");
     const badgeEl = document.getElementById("fileCountBadge");
-    const uidBox = document.getElementById("uidBox");
-    const uidInput = document.getElementById("uidInput");
     const adBtn = document.getElementById("adBtn");
     const claimBtn = document.getElementById("claimBtn");
     const statusEl = document.getElementById("status");
 
-    let tgUserId = getTelegramUserId();
-    if (!tgUserId) {
-      uidBox.classList.remove("hidden");
-    }
-
+    const tgUserId = getTelegramUserId();
     titleEl.textContent = fallbackName;
     let adDone = false;
     let sdkReadyPromise = null;
@@ -191,6 +173,10 @@
     if (!validId || !apiBase) {
       adBtn.disabled = true;
       setStatus("err", "Invalid or missing link ID.");
+    } else if (!tgUserId) {
+      adBtn.disabled = true;
+      setStatus("err", "Opening bot to verify your Telegram chat...");
+      window.location.replace(`https://t.me/${BOT_USERNAME}?start=dl_${encodeURIComponent(itemId)}`);
     }
 
     function ensureAdSdk(timeoutMs = 8000) {
@@ -234,7 +220,7 @@
     }
 
     (async function loadMeta() {
-      if (!validId || !apiBase) return;
+      if (!validId || !apiBase || !tgUserId) return;
       try {
         const { resp, data } = await fetchJson(`${apiBase}/meta?id=${encodeURIComponent(itemId)}`);
         if (!resp.ok || !data.ok) {
@@ -251,7 +237,9 @@
       }
     })();
 
-    ensureAdSdk().catch(() => {});
+    if (validId && apiBase && tgUserId) {
+      ensureAdSdk().catch(() => {});
+    }
 
     adBtn.addEventListener("click", async () => {
       adBtn.disabled = true;
@@ -270,17 +258,8 @@
     });
 
     claimBtn.addEventListener("click", async () => {
-      const enteredUid = Number((uidInput?.value || "").trim() || 0);
-      const targetUid = tgUserId || enteredUid;
-
-      if (!adDone || !validId || !apiBase) {
+      if (!adDone || !validId || !apiBase || !tgUserId) {
         setStatus("err", "Complete the ad first.");
-        return;
-      }
-
-      if (!targetUid || targetUid <= 0) {
-        uidBox.classList.remove("hidden");
-        setStatus("err", "Telegram user ID required so the bot can deliver your file.");
         return;
       }
 
@@ -291,7 +270,7 @@
         const { resp: unlockResp, data: unlockData } = await fetchJson(`${apiBase}/unlock`, {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ id: itemId, chat_id: targetUid })
+          body: JSON.stringify({ id: itemId, chat_id: tgUserId })
         });
         if (!unlockResp.ok || !unlockData.ok) {
           claimBtn.disabled = false;
@@ -302,7 +281,7 @@
         const { resp: delResp, data: delData } = await fetchJson(`${apiBase}/deliver`, {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ id: itemId, chat_id: targetUid })
+          body: JSON.stringify({ id: itemId, chat_id: tgUserId })
         });
 
         if (delResp.ok && delData.ok) {
