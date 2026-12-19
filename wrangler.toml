@@ -1,0 +1,7 @@
+name = "telegram-file-gate"
+main = "worker.js"
+compatibility_date = "2026-01-01"
+
+[[kv_namespaces]]
+binding = "STATS_KV"
+id = "YOUR_KV_NAMESPACE_ID"
