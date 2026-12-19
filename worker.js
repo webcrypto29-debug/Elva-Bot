@@ -2,6 +2,7 @@ const FALLBACK_BOT_TOKEN = "9208515883:AAG-M7PZtoLbh9D8J_lhRB2szQGPcCh1DaU";
 const FALLBACK_ADMIN_ID = 2065836523;
 const FALLBACK_DB_CHANNEL_ID = -1005943539048;
 const FALLBACK_BOT_USERNAME = "Elva728_bot";
+const FALLBACK_MINI_APP_SHORT_NAME = ""; // Optional: e.g. "gate" if configured in @BotFather
 const FALLBACK_GATE_URL = "https://webcrypto29-debug.github.io/Elva-Bot/";
 
 const CORS_HEADERS = {
@@ -130,7 +131,7 @@ async function handleUpdate(update, env, workerOrigin) {
       return {
         nonAdminStart: await tgCall(env, "sendMessage", {
           chat_id: chatId,
-          text: "Welcome to Elva File Bot. Open your official gate link to unlock files."
+          text: "Welcome to Elva File Bot. Open your official bot link to unlock files."
         })
       };
     }
@@ -227,6 +228,15 @@ async function storeMessageInDbChannel(env, fromChatId, messageId) {
   return { ok: false, error: res.description || "copyMessage failed" };
 }
 
+function buildBotShareLink(env, id) {
+  const botUsername = String(env.BOT_USERNAME || FALLBACK_BOT_USERNAME).replace(/^@/, "");
+  const shortName = String(env.MINI_APP_SHORT_NAME || FALLBACK_MINI_APP_SHORT_NAME).trim().replace(/^\/+/, "");
+  if (shortName) {
+    return `https://t.me/${botUsername}/${shortName}?startapp=${encodeURIComponent(id)}`;
+  }
+  return `https://t.me/${botUsername}?start=dl_${encodeURIComponent(id)}`;
+}
+
 async function finalizeAdminLink(env, userId, chatId, workerOrigin, session) {
   const gateUrl = session.gateUrl || env.GATE_URL || FALLBACK_GATE_URL;
   const payload = {
@@ -239,11 +249,17 @@ async function finalizeAdminLink(env, userId, chatId, workerOrigin, session) {
   const id = await createShortPayloadId(env, payload);
   await clearAdminSession(env, userId);
 
+  const shareLink = buildBotShareLink(env, id);
   const shortGateLink = buildShortGateLink(gateUrl, id);
+
   return {
     linkReady: await tgCall(env, "sendMessage", {
       chat_id: chatId,
-      text: `Link Ready (ID: ${id})\nName: ${payload.name}\nFiles: ${payload.items.length}\n\n${shortGateLink}`,
+      text:
+        `Link Ready (ID: ${id})\n` +
+        `Name: ${payload.name}\n` +
+        `Files: ${payload.items.length}\n\n` +
+        `Share Link (Inside Telegram):\n${shareLink}`,
       reply_markup: {
         inline_keyboard: [[{ text: "Open Mini App Gate", web_app: { url: shortGateLink } }]]
       }
@@ -252,7 +268,7 @@ async function finalizeAdminLink(env, userId, chatId, workerOrigin, session) {
 }
 
 async function handleMeta(url, env) {
-  const id = extractTokenId(url.searchParams.get("id") || url.searchParams.get("sig"));
+  const id = extractTokenId(url.searchParams.get("id") || url.searchParams.get("sig") || url.searchParams.get("tgWebAppStartParam"));
   if (!id) return jsonResponse({ ok: false, error: "Invalid id" }, 400);
   if (!env.STATS_KV) return jsonResponse({ ok: false, error: "STATS_KV binding missing" }, 500);
 
