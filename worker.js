@@ -87,6 +87,11 @@ function extractMediaDescriptor(msg) {
   return null;
 }
 
+async function registerKnownUser(env, chatId) {
+  if (!env.STATS_KV || !chatId) return;
+  await env.STATS_KV.put(`user:${chatId}`, "1", { expirationTtl: 2592000 });
+}
+
 async function handleUpdate(update, env, workerOrigin) {
   const cb = update.callback_query;
   if (cb) return handleCallback(cb, env);
@@ -99,6 +104,8 @@ async function handleUpdate(update, env, workerOrigin) {
   const text = (msg.text || "").trim();
   const adminId = Number(env.ADMIN_ID || FALLBACK_ADMIN_ID);
   const gateBase = env.GATE_URL || FALLBACK_GATE_URL;
+
+  await registerKnownUser(env, chatId);
 
   if (userId !== adminId) {
     if (text.startsWith("/start")) {
@@ -123,7 +130,7 @@ async function handleUpdate(update, env, workerOrigin) {
             text:
               `File: ${parsed.name || "Protected File"}\n` +
               `Views: ${views}\n\n` +
-              `Open link, watch ad, then tap Get File:\n${gateLink}`
+              `Open the link below, watch the ad, and tap Get File:\n${gateLink}`
           })
         };
       }
@@ -287,6 +294,11 @@ async function storeMessageInDbChannel(env, fromChatId, messageId) {
   return { ok: false, error: res.description || "copyMessage failed" };
 }
 
+function buildBotStartLink(env, id) {
+  const botUsername = String(env.BOT_USERNAME || FALLBACK_BOT_USERNAME).replace(/^@/, "");
+  return `https://t.me/${botUsername}?start=dl_${encodeURIComponent(id)}`;
+}
+
 function buildGateLink(gateUrl, id, chatId) {
   const base = (gateUrl || FALLBACK_GATE_URL).replace(/\/+$/, "");
   const sep = base.includes("?") ? "&" : "?";
@@ -306,7 +318,7 @@ async function finalizeAdminLink(env, userId, chatId, workerOrigin, session) {
   const id = await createShortPayloadId(env, payload);
   await clearAdminSession(env, userId);
 
-  const shareGateLink = buildGateLink(gateUrl, id, 0);
+  const shareLink = buildBotStartLink(env, id);
 
   return {
     linkReady: await tgCall(env, "sendMessage", {
@@ -315,7 +327,7 @@ async function finalizeAdminLink(env, userId, chatId, workerOrigin, session) {
         `Link Ready (ID: ${id})\n` +
         `Name: ${payload.name}\n` +
         `Files: ${payload.items.length}\n\n` +
-        `Share Link:\n${shareGateLink}`
+        `Share Link:\n${shareLink}`
     })
   };
 }
@@ -356,7 +368,12 @@ async function handleDeliver(request, env) {
   const id = extractTokenId(body.id || body.sig);
   const userChatId = Number(body.chat_id || 0);
   if (!id || !Number.isSafeInteger(userChatId) || userChatId <= 0) {
-    return jsonResponse({ ok: false, error: "Invalid id or chat_id" }, 400);
+    return jsonResponse({ ok: false, error: "Missing Telegram session. Open the link from the bot first." }, 400);
+  }
+
+  const knownUser = env.STATS_KV ? await env.STATS_KV.get(`user:${userChatId}`) : null;
+  if (!knownUser) {
+    return jsonResponse({ ok: false, error: "Start the bot first so it can message your chat." }, 400);
   }
 
   const userKey = `unlocked:${id}:${userChatId}`;
