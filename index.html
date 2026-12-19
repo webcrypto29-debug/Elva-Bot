@@ -50,15 +50,13 @@
     }
     h1 { font-size: 21px; margin: 0 0 6px; word-break: break-word; }
     .sub { color: var(--muted); font-size: 14px; margin: 0 0 18px; line-height: 1.45; }
-    button, a.btn {
+    button {
       width: 100%;
       border-radius: 12px;
       border: 0;
       padding: 14px 16px;
       font-size: 15px;
       margin-top: 10px;
-      text-decoration: none;
-      display: block;
       text-align: center;
       font-weight: 700;
     }
@@ -68,7 +66,7 @@
       cursor: pointer;
     }
     button.primary:hover:not(:disabled) { background: var(--accent-hover); }
-    button.success, a.btn.success {
+    button.success {
       background: var(--ok);
       color: #052e16;
       cursor: pointer;
@@ -80,6 +78,7 @@
       line-height: 1.45;
       color: #bfdbfe;
       min-height: 22px;
+      word-break: break-word;
     }
     .status.ok { color: #86efac; }
     .status.err { color: #fca5a5; }
@@ -89,18 +88,16 @@
   <div class="card">
     <div class="badge" id="fileCountBadge">Protected File</div>
     <h1 id="fileTitle">Unlock Your File</h1>
-    <p class="sub">Complete the ad below to unlock and receive your file in Telegram.</p>
+    <p class="sub">Complete the ad below to receive your file directly in Telegram.</p>
 
     <button id="adBtn" class="primary" type="button">1. Watch Ad to Unlock</button>
     <button id="claimBtn" class="success" type="button" disabled>2. Get File in Telegram</button>
-    <a id="deepLinkBtn" class="btn success" href="#" style="display:none;">Open Bot &amp; Get File</a>
 
     <div id="status" class="status"></div>
   </div>
 
   <script>
     const ZONE_ID = "12525707";
-    const FALLBACK_BOT = "Elva728_bot";
     const DEFAULT_API = "https://elva-bot2.jsbdndnnd15.workers.dev";
 
     const params = new URLSearchParams(window.location.search);
@@ -119,11 +116,9 @@
     const badgeEl = document.getElementById("fileCountBadge");
     const adBtn = document.getElementById("adBtn");
     const claimBtn = document.getElementById("claimBtn");
-    const deepLinkBtn = document.getElementById("deepLinkBtn");
     const statusEl = document.getElementById("status");
 
     titleEl.textContent = fallbackName;
-    let botUsername = FALLBACK_BOT;
     let adDone = false;
     let sdkReadyPromise = null;
 
@@ -215,22 +210,10 @@
         }
         titleEl.textContent = data.name || fallbackName;
         badgeEl.textContent = data.count > 1 ? `${data.count} Files Bundle` : "1 File Ready";
-        if (data.botUsername) botUsername = String(data.botUsername).replace(/^@/, "");
       } catch {}
     })();
 
     ensureAdSdk().catch(() => {});
-
-    function openTelegramTarget(botUrl) {
-      deepLinkBtn.href = botUrl;
-      deepLinkBtn.style.display = "block";
-      setStatus("ok", "Unlocked! Opening Telegram...");
-      if (tg && typeof tg.openTelegramLink === "function") {
-        tg.openTelegramLink(botUrl);
-      } else {
-        window.location.href = botUrl;
-      }
-    }
 
     adBtn.addEventListener("click", async () => {
       adBtn.disabled = true;
@@ -254,8 +237,13 @@
         return;
       }
 
+      if (!tgUserId) {
+        setStatus("err", "Telegram user ID not found. Open this gate inside Telegram Mini App.");
+        return;
+      }
+
       claimBtn.disabled = true;
-      setStatus("", "Unlocking your file...");
+      setStatus("", "Unlocking and sending your file...");
 
       try {
         const { resp: unlockResp, data: unlockData } = await fetchJson(`${apiBase}/unlock`, {
@@ -269,23 +257,22 @@
           return;
         }
 
-        if (tgUserId > 0) {
-          const { resp: delResp, data: delData } = await fetchJson(`${apiBase}/deliver`, {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ id: itemId, chat_id: tgUserId })
-          });
-          if (delResp.ok && delData.ok) {
-            setStatus("ok", `Success! ${delData.delivered} file(s) sent. Returning to Telegram...`);
-            if (tg && typeof tg.close === "function") {
-              setTimeout(() => tg.close(), 900);
-            }
-            return;
+        const { resp: delResp, data: delData } = await fetchJson(`${apiBase}/deliver`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ id: itemId, chat_id: tgUserId })
+        });
+
+        if (delResp.ok && delData.ok) {
+          setStatus("ok", `Success! ${delData.delivered} file(s) sent to your chat.`);
+          if (tg && typeof tg.close === "function") {
+            setTimeout(() => tg.close(), 1000);
           }
+          return;
         }
 
-        const botUrl = unlockData.botUrl || `https://t.me/${botUsername}?start=unlock_${itemId}`;
-        openTelegramTarget(botUrl);
+        claimBtn.disabled = false;
+        setStatus("err", delData.error || "Delivery failed.");
       } catch {
         claimBtn.disabled = false;
         setStatus("err", "Network error. Please try again.");
