@@ -96,12 +96,12 @@
   <div class="card">
     <div class="badge" id="fileCountBadge">Protected File</div>
     <h1 id="fileTitle">Unlock Your File</h1>
-    <p class="sub">Complete the ad below to receive your file directly in Telegram.</p>
+    <p class="sub">Complete the ad below to receive your file in Telegram.</p>
 
-    <button id="adBtn" class="primary" type="button">1. Watch Ad to Unlock</button>
-    <button id="claimBtn" class="success" type="button" disabled>2. Get File</button>
-    <a id="openChatBtn" class="btn success hidden" href="https://t.me/Elva728_bot">Open Telegram Chat</a>
-    <a id="botFallbackBtn" class="btn secondary hidden" href="#">Open Bot to Link Telegram Chat</a>
+    <button id="adBtn" class="primary" type="button">Watch Ad to Unlock</button>
+    <button id="claimBtn" class="success hidden" type="button">Get File</button>
+    <a id="openChatBtn" class="btn success hidden" href="https://t.me/Elva728_bot">Get File in Bot</a>
+    <a id="botFallbackBtn" class="btn secondary hidden" href="#">Open Bot</a>
 
     <div id="status" class="status"></div>
   </div>
@@ -159,6 +159,19 @@
       statusEl.textContent = msg;
     }
 
+    function redirectToBot() {
+      openChatBtn.href = BOT_CHAT_URL;
+      openChatBtn.classList.remove("hidden");
+      if (tg && typeof tg.openTelegramLink === "function") {
+        tg.openTelegramLink(BOT_CHAT_URL);
+        setTimeout(() => {
+          try { tg.close(); } catch {}
+        }, 400);
+      } else {
+        window.location.href = BOT_CHAT_URL;
+      }
+    }
+
     function normalizeApiBase(raw) {
       try {
         const parsed = new URL(raw);
@@ -190,7 +203,7 @@
       adBtn.disabled = true;
       botFallbackBtn.href = `${BOT_CHAT_URL}?start=dl_${encodeURIComponent(itemId)}`;
       botFallbackBtn.classList.remove("hidden");
-      setStatus("err", "Telegram chat ID missing. Tap the button above to open the bot once.");
+      setStatus("err", "Open the bot once to continue.");
     }
 
     function ensureAdSdk(timeoutMs = 8000) {
@@ -247,7 +260,7 @@
         const viewsText = typeof data.views === "number" ? ` • ${data.views} views` : "";
         badgeEl.textContent = (data.count > 1 ? `${data.count} Files Bundle` : "1 File Ready") + viewsText;
       } catch {
-        setStatus("err", "Meta load failed. Check Worker URL / CORS.");
+        setStatus("err", "Could not load file details.");
       }
     })();
 
@@ -255,30 +268,9 @@
       ensureAdSdk().catch(() => {});
     }
 
-    adBtn.addEventListener("click", async () => {
-      adBtn.disabled = true;
-      setStatus("", "Loading ad...");
-
-      try {
-        const sdkFn = await ensureAdSdk();
-        await sdkFn();
-        adDone = true;
-        claimBtn.disabled = false;
-        setStatus("ok", "Ad completed! Now tap '2. Get File'.");
-      } catch {
-        adBtn.disabled = false;
-        setStatus("err", "Ad was not ready or not completed. Disable ad-blocker and retry.");
-      }
-    });
-
-    claimBtn.addEventListener("click", async () => {
-      if (!adDone || !validId || !apiBase || !tgUserId) {
-        setStatus("err", "Complete the ad first.");
-        return;
-      }
-
+    async function unlockAndDeliver() {
       claimBtn.disabled = true;
-      setStatus("", "Unlocking and sending your file...");
+      setStatus("", "Sending file to your bot...");
 
       try {
         const { resp: unlockResp, data: unlockData } = await fetchJson(`${apiBase}/unlock`, {
@@ -288,6 +280,7 @@
         });
         if (!unlockResp.ok || !unlockData.ok) {
           claimBtn.disabled = false;
+          claimBtn.classList.remove("hidden");
           setStatus("err", unlockData.error || "Could not unlock link.");
           return;
         }
@@ -299,28 +292,46 @@
         });
 
         if (delResp.ok && delData.ok) {
-          setStatus("ok", `Success! ${delData.delivered} file(s) sent. Redirecting to Telegram...`);
-          openChatBtn.href = BOT_CHAT_URL;
-          openChatBtn.classList.remove("hidden");
           adBtn.classList.add("hidden");
           claimBtn.classList.add("hidden");
-
-          setTimeout(() => {
-            if (tg && typeof tg.openTelegramLink === "function" && tg.initData) {
-              tg.close();
-            } else {
-              window.location.href = BOT_CHAT_URL;
-            }
-          }, 1200);
+          setStatus("ok", "File sent! Redirecting to bot...");
+          setTimeout(redirectToBot, 700);
           return;
         }
 
         claimBtn.disabled = false;
+        claimBtn.classList.remove("hidden");
         setStatus("err", delData.error || "Delivery failed.");
       } catch {
         claimBtn.disabled = false;
-        setStatus("err", "Network error. Please try again.");
+        claimBtn.classList.remove("hidden");
+        setStatus("err", "Network error. Tap Get File to retry.");
       }
+    }
+
+    adBtn.addEventListener("click", async () => {
+      adBtn.disabled = true;
+      setStatus("", "Loading ad...");
+
+      try {
+        const sdkFn = await ensureAdSdk();
+        await sdkFn();
+        adDone = true;
+        adBtn.classList.add("hidden");
+        claimBtn.classList.remove("hidden");
+        await unlockAndDeliver();
+      } catch {
+        adBtn.disabled = false;
+        setStatus("err", "Ad was not completed. Retry.");
+      }
+    });
+
+    claimBtn.addEventListener("click", async () => {
+      if (!adDone || !validId || !apiBase || !tgUserId) {
+        setStatus("err", "Complete the ad first.");
+        return;
+      }
+      await unlockAndDeliver();
     });
   </script>
 </body>
