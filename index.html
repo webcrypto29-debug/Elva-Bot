@@ -5,6 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Unlock Your File</title>
   <script src="https://telegram.org/js/telegram-web-app.js"></script>
+  <script src="https://sad.adsgram.ai/js/sad.min.js"></script>
   <style>
     :root {
       --bg: #0b1120;
@@ -107,7 +108,7 @@
   </div>
 
   <script>
-    const ZONE_ID = "12525707";
+    const ADSGRAM_BLOCK_ID = "66983";
     const DEFAULT_API = "https://elva-bot2.jsbdndnnd15.workers.dev";
     const BOT_USERNAME = "Elva728_bot";
     const BOT_CHAT_URL = `https://t.me/${BOT_USERNAME}`;
@@ -151,7 +152,7 @@
     const tgUserId = getTelegramUserId();
     titleEl.textContent = fallbackName;
     let adDone = false;
-    let sdkReadyPromise = null;
+    let adsgramController = null;
     const validId = /^[a-f0-9]{8,32}$/.test(itemId);
 
     function setStatus(type, msg) {
@@ -206,44 +207,13 @@
       setStatus("err", "Open the bot once to continue.");
     }
 
-    function ensureAdSdk(timeoutMs = 8000) {
-      const fnName = "show_" + ZONE_ID;
-      if (typeof window[fnName] === "function") {
-        return Promise.resolve(window[fnName]);
+    function getAdsgramController() {
+      if (adsgramController) return adsgramController;
+      if (window.Adsgram && typeof window.Adsgram.init === "function") {
+        adsgramController = window.Adsgram.init({ blockId: ADSGRAM_BLOCK_ID });
+        return adsgramController;
       }
-      if (sdkReadyPromise) return sdkReadyPromise;
-
-      sdkReadyPromise = new Promise((resolve, reject) => {
-        let script = document.querySelector(`script[data-zone="${ZONE_ID}"]`);
-        if (!script) {
-          script = document.createElement("script");
-          script.src = "https://libtl.com/sdk.js";
-          script.dataset.zone = ZONE_ID;
-          script.dataset.sdk = fnName;
-          script.async = true;
-          document.head.appendChild(script);
-        }
-
-        const start = Date.now();
-        const timer = setInterval(() => {
-          if (typeof window[fnName] === "function") {
-            clearInterval(timer);
-            resolve(window[fnName]);
-          } else if (Date.now() - start > timeoutMs) {
-            clearInterval(timer);
-            sdkReadyPromise = null;
-            reject(new Error("Ad SDK timeout"));
-          }
-        }, 150);
-
-        script.addEventListener("error", () => {
-          clearInterval(timer);
-          sdkReadyPromise = null;
-          reject(new Error("Ad SDK load failed"));
-        }, { once: true });
-      });
-
-      return sdkReadyPromise;
+      return null;
     }
 
     (async function loadMeta() {
@@ -263,10 +233,6 @@
         setStatus("err", "Could not load file details.");
       }
     })();
-
-    if (validId && apiBase && tgUserId) {
-      ensureAdSdk().catch(() => {});
-    }
 
     async function unlockAndDeliver() {
       claimBtn.disabled = true;
@@ -314,8 +280,9 @@
       setStatus("", "Loading ad...");
 
       try {
-        const sdkFn = await ensureAdSdk();
-        await sdkFn();
+        const controller = getAdsgramController();
+        if (!controller) throw new Error("AdsGram SDK not loaded");
+        await controller.show();
         adDone = true;
         adBtn.classList.add("hidden");
         claimBtn.classList.remove("hidden");
